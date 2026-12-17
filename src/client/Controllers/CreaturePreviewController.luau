@@ -163,6 +163,7 @@ function CreaturePreviewController.Start()
 		end
 	end)
 	gui.Parent = player:WaitForChild("PlayerGui")
+	print("[Client] Creature preview stand ready: " .. CreatureConfig.Models[P.Model].Name)
 
 	local angle, nextJump = 0, 0
 	RunService.Heartbeat:Connect(function(dt: number)

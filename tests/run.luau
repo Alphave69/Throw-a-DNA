@@ -473,6 +473,7 @@ test("creature preview is Studio-only and client-only", function()
 	local src = fs.readFile("src/client/Controllers/CreaturePreviewController.luau")
 	assert(string.find(src, "RunService:IsStudio()", 1, true), "guarded by IsStudio")
 	assert(string.find(fs.readFile("src/client/Main.client.luau"), '"CreaturePreviewController"', 1, true), "registered")
+	assert(string.find(fs.readFile("TASKS.md"), "Phase " .. Shim.require(Shared.Config.BuildInfo).Phase, 1, true), "BuildInfo phase is in TASKS.md")
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))
