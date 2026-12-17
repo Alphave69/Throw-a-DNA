@@ -512,6 +512,19 @@ test("idle: blink and pulse stay in range", function()
 	end
 end)
 
+test("generated body mesh is centred on its bounds (no floating body)", function()
+	-- A MeshPart draws its mesh around its origin; ground-based vertices made the body float in 1.3.2 #1.
+	local src = fs.readFile("src/shared/MutantVisuals.luau")
+	assert(string.find(src, "em:AddVertex(Vector3.new(v[1], v[2], v[3]) - c)", 1, true), "vertices centred")
+	local obj = fs.readFile("assets/BabySlime.obj")
+	local lo, hi = math.huge, -math.huge
+	for y in string.gmatch(obj, "\nv %S+ (%S+) %S+") do
+		local n = tonumber(y) :: number
+		lo, hi = math.min(lo, n), math.max(hi, n)
+	end
+	assert(math.abs(lo + hi) < 0.01, "obj centred on its bounds")
+end)
+
 test("creature models pivot on the ground (no PrimaryPart)", function()
 	-- With a PrimaryPart, GetPivot/PivotTo use the body centre and the rig puts the face too low.
 	assert(not string.find(fs.readFile("src/shared/MutantVisuals.luau"), "PrimaryPart =", 1, true), "no PrimaryPart")

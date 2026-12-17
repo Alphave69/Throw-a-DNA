@@ -107,9 +107,12 @@ local function meshFromEditable(m: any): (BasePart, Vector3, Vector3)
 	local AssetService = game:GetService("AssetService")
 	local data = CreatureMesh.build(m.Body, 1)
 	local em = AssetService:CreateEditableMesh()
+	-- Vertices centred on the bounds: the MeshPart draws the mesh around its own origin, so a
+	-- ground-based mesh would float half its height above the part (seen in Studio, 1.3.2 #1).
+	local c = Vector3.new(data.Min[1] + data.Max[1], data.Min[2] + data.Max[2], data.Min[3] + data.Max[3]) / 2
 	local ids, nids = {}, {}
 	for i, v in data.Vertices do
-		ids[i] = em:AddVertex(Vector3.new(v[1], v[2], v[3]))
+		ids[i] = em:AddVertex(Vector3.new(v[1], v[2], v[3]) - c)
 		local n = data.Normals[i]
 		nids[i] = em:AddNormal(Vector3.new(n[1], n[2], n[3]))
 	end
