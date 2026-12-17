@@ -6,17 +6,17 @@
 -- Scale reference: a default R15 character is ~5.5 studs tall.
 
 return {
-	-- Classic studded plastic look via SurfaceType.Studs on block tops (no per-stud parts),
-	-- plus big real studs (cylinders) on wall caps and kiosk roofs so the toy look reads from afar.
-	UseStuds = true,
-	BigStuds = { Diameter = 1.8, Height = 0.6, Spacing = 4 },
+	-- Soft cartoon look: smooth plastic everywhere. Classic studs only on a few toy props
+	-- (kiosk counters, crates, the pull-up pad), opted in per part.
+	UseStuds = false,
 
-	-- Compact plateau (Phase 1.2.1: ~3x smaller than Phase 1.2). Ground top is y = 0.
+	-- Plateau (starting territory). Ground top is y = 0.
 	Hub = {
-		Width = 232,
-		Depth = 86,
-		PixelTile = 4, -- grass "pixels"
-		PixelFill = 0.45, -- share of pixels that get a non-base shade
+		Width = 280,
+		Depth = 104,
+		PixelTile = 6, -- soft grass "pixels"
+		PixelFill = 0.3, -- share of pixels that get a shade
+		PixelShade = 0.06, -- how far a pixel shade is from the base green (low = calm)
 	},
 
 	-- Perimeter terrain of the plateau: low grass ledge in front of a dirt wall with a grass cap.
@@ -26,81 +26,87 @@ return {
 		LedgeHeight = 3,
 		LedgeWidth = 6,
 		CapHeight = 2,
-		DripScale = 0.4,
+		LipScale = 1.2, -- rounded grass lip along exposed cap edges (x CapHeight)
+		DirtBand = 5, -- height of the soft dirt strata
+		DirtBandShade = 0.08,
 		TreeScale = { 0.45, 0.6 },
-		TreeSpacing = 24,
+		TreeSpacing = 28,
 	},
 
-	-- Pens (open fenced labs). Row along the back; entrance in the middle of the front side.
+	-- Pens (open fenced labs). Row in the middle of the plateau, free space behind and beside it.
 	Plot = {
 		Count = 6,
 		Width = 32, -- room for roaming mutants (Titanic ~4.5x a Normal one)
 		Depth = 40,
 		Gap = 5,
-		BackZ = 7, -- pens span z = BackZ..BackZ + Depth
+		BackZ = 20, -- pens span z = BackZ..BackZ + Depth
 		FloorTop = 0.4,
 		EntranceWidth = 8,
-		FenceHeight = 1.5, -- knee height of an R15 character
+		FenceHeight = 3.8, -- chest height of an R15 character
 		FencePostSpacing = 4,
-		PixelTile = 4,
+		FencePost = 0.6,
+		FenceRail = 0.35,
+		PixelTile = 6,
 		-- Personal pull-up bar and DNA shop stand OUTSIDE the pen, in front of the entrance.
-		Bar = { OffsetX = 10, OffsetZ = 5, Height = 8, Width = 5 }, -- bar is jump-reachable (R15 reach ~6.5, jump ~7)
-		Shop = { OffsetX = -10, OffsetZ = 5, Width = 6, CounterHeight = 3, RoofHeight = 7.4 },
-		Sign = { Width = 10, Height = 3.5, Bottom = 6.6 }, -- bottom above head height (5.5)
+		Bar = { OffsetX = 12.5, OffsetZ = 7, Height = 8, Width = 5 }, -- bar is jump-reachable (R15 reach ~6.5, jump ~7)
+		Shop = { OffsetX = -12.5, OffsetZ = 7, Width = 6, CounterHeight = 3, RoofHeight = 7.4 },
+		-- Small plates on the front fence, either side of the entrance.
+		Sign = { OffsetX = -7, Width = 5, Height = 2.6, CenterY = 2.6 },
+		Capacity = { OffsetX = 7, Width = 5, Height = 2.6, CenterY = 2.6 },
 		SpawnOffsetZ = 3, -- in front of the entrance, between bar and shop
 	},
 
 	-- Valley the capsule is thrown into. The plateau ends in a cliff at z = Hub.Depth.
+	-- Players cannot walk down: the throw strip has an invisible wall along the cliff.
 	Corridor = {
-		Width = 120, -- walkable valley floor; ledges and walls are outside it
+		Width = 100, -- valley floor; ledges and walls are outside it
 		FloorY = -16, -- valley floor top (16 studs below the plateau)
 		LedgeWidth = 8,
 		LedgeHeight = 6, -- above the valley floor
 		WallThickness = 16,
-		CheckerTileX = 30,
+		CheckerTileX = 25,
 		CheckerTileZ = 50,
-		DetailedBiomes = 3, -- first N biomes get denser decoration, hanging grass and studded arches
-		DripScale = 0.7,
-		ArchHeight = 30, -- above the valley floor
+		CheckerShade = 0.05,
+		DetailedBiomes = 3, -- first N biomes get denser decoration
 		PropScale = { Wall = { 0.6, 0.9 }, Ledge = 0.35, Floor = { 0.4, 0.55 } },
-		-- Blocky stairs from the valley back up to the plateau, against the cliff.
-		Stairs = { Side = -1, Run = 1.6, Width = 6, GapFromZone = 3 },
 	},
 
-	-- Orange zone on the front edge of the plateau, right above the cliff.
+	-- Narrow orange strip along the whole cliff edge, valley wall to valley wall.
 	ThrowZone = {
-		Width = 40,
-		ZMin = 72,
-		ZMax = 86,
-		RaiseY = 1, -- one-stud step up onto the zone
-		EdgeBarrier = 6, -- invisible wall on the cliff side of the zone so players do not fall while throwing
+		Width = 116, -- = Corridor.Width + 2 * Corridor.LedgeWidth
+		ZMin = 98,
+		ZMax = 104,
+		RaiseY = 0.4,
 		CheckerTile = 4,
+		GlowTransparency = 0.45, -- soft glow on the back edge
+		EdgeBarrier = 12, -- invisible wall over the cliff: higher than a jump
 		ServerPadding = 4, -- tolerance for the server-side "is in zone" check (latency)
 		LandingSpreadX = 35, -- capsule lands within +-this of the valley centre line
 	},
 
-	ThrowOriginZ = 86, -- distance 0 (start of biome 1) = the cliff edge of the plateau
+	ThrowOriginZ = 104, -- distance 0 (start of biome 1) = the cliff edge of the plateau
 
-	SpawnZ = 62,
-	Leaderboards = { X = 84, Z = 78, Width = 10, Height = 8, Gap = 3, Bottom = 4 },
-	Seller = { X = -86, Z = 76, Scale = 0.45 },
+	SpawnZ = 84,
+	-- Wall panels on the left (+X) wall, above the side ledge. Z = centre of the middle panel.
+	Leaderboards = { Z = 72, Width = 12, Gap = 2, Bottom = 7, Height = 7, HeaderHeight = 2.2 },
+	Seller = { X = -106, Z = 86, Scale = 0.45 },
 
 	Palette = {
-		GrassA = "#36B526",
-		GrassB = "#4CD236",
-		GrassC = "#2A9A1E",
-		LabGrassA = "#6FDB45",
-		LabGrassB = "#86EA5C",
-		Dirt = "#A2622C",
+		GrassA = "#45C230",
+		GrassB = "#52CD3C",
+		GrassC = "#3CB52A",
+		LabGrassA = "#74D84E",
+		LabGrassB = "#80E05A",
+		Dirt = "#A8673A",
 		DirtDark = "#7A4B27",
 		Wood = "#D48C45",
 		WoodDark = "#8E5A2E",
 		Trunk = "#8A5A2B",
-		Leaves = "#2FBF2F",
+		Leaves = "#35BF35",
 		LeavesLight = "#5EE04A",
-		OrangeA = "#FF8C12",
-		OrangeB = "#FFAA33",
-		OrangeGlow = "#FFE08A",
+		OrangeA = "#FF9A2E",
+		OrangeB = "#FFAE4D",
+		OrangeGlow = "#FFD27A",
 		Stone = "#A9B4C2",
 		White = "#FFFFFF",
 		Glass = "#DDF6FF",
@@ -108,7 +114,6 @@ return {
 		Board = "#2C3350",
 	},
 
-	-- Per-lab accent colours (fence gate, sign, kiosk roof).
 	PlotColors = { "#3FA9FF", "#FF7AB8", "#FFC21F", "#A57CFF", "#2DD4BF", "#FF8A3D" },
 
 	-- Decoration templates used in each biome (see server/World/Props).

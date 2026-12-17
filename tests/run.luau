@@ -295,32 +295,59 @@ test("world layout fits together", function()
 	local hub, plot, corridor, zone, walls = WorldConfig.Hub, WorldConfig.Plot, WorldConfig.Corridor, WorldConfig.ThrowZone, WorldConfig.Walls
 	local row = plot.Count * plot.Width + (plot.Count - 1) * plot.Gap
 	assert(plot.Count == 6, "six labs")
-	assert(row <= hub.Width - 2 * walls.LedgeWidth, "lab row fits between the side ledges")
-	assert(plot.BackZ >= walls.LedgeWidth, "labs clear the back ledge")
+	-- Labs sit in the middle: free space beside and behind the row.
+	assert((hub.Width - row) / 2 - walls.LedgeWidth >= 15, "free space beside the lab row")
+	assert(plot.BackZ - walls.LedgeWidth >= 10, "free space behind the labs")
 	local front = plot.BackZ + plot.Depth
 	local stand = front + math.max(plot.Bar.OffsetZ, plot.Shop.OffsetZ) + 3
-	assert(stand < WorldConfig.SpawnZ and WorldConfig.SpawnZ < zone.ZMin, "labs, bar/shop, common area, then throw zone")
-	assert(plot.Bar.OffsetX - plot.Bar.Width / 2 > plot.EntranceWidth / 2 + 1, "bar clears the entrance")
-	assert(-plot.Shop.OffsetX - plot.Shop.Width / 2 > plot.EntranceWidth / 2 + 1, "shop clears the entrance")
-	assert(plot.Bar.OffsetX + plot.Bar.Width < plot.Width / 2 + plot.Gap + plot.Width / 2 + plot.Shop.OffsetX - plot.Shop.Width / 2, "bar and the next lab's shop do not overlap")
+	assert(stand < WorldConfig.SpawnZ and WorldConfig.SpawnZ < zone.ZMin, "labs, bar/shop, common area, then throw strip")
+	-- Outside the pen: bar right of the entrance, shop left, plates on the fence in between.
+	assert(plot.Bar.OffsetZ > 0 and plot.Shop.OffsetZ > 0, "bar and shop stand outside the pen")
+	assert(math.abs(plot.Sign.OffsetX) - plot.Sign.Width / 2 > plot.EntranceWidth / 2, "owner plate clears the entrance")
+	assert(math.abs(plot.Sign.OffsetX) + plot.Sign.Width / 2 <= math.abs(plot.Shop.OffsetX) - plot.Shop.Width / 2, "shop does not hide the owner plate")
+	assert(plot.Capacity.OffsetX + plot.Capacity.Width / 2 <= plot.Bar.OffsetX - plot.Bar.Width / 2, "bar posts do not hide the capacity plate")
+	assert(plot.Bar.OffsetX + plot.Bar.Width / 2 + 0.75 < plot.Width + plot.Gap + plot.Shop.OffsetX - plot.Shop.Width / 2, "bar and the next lab's shop do not overlap")
 	assert(plot.Bar.Height >= 7 and plot.Bar.Height <= 9, "pull-up bar is jump-reachable for R15")
-	assert(plot.FenceHeight <= 2, "fence about knee high")
-	assert(plot.Sign.Bottom > 5.5, "owner sign above head height")
+	assert(plot.FenceHeight >= 3.2 and plot.FenceHeight <= 4.5, "fence about chest high")
+	assert(plot.Sign.Height <= 3 and plot.Sign.Width <= 6, "owner plate is small")
+	-- Valley and throw strip.
 	local outer = corridor.Width / 2 + corridor.LedgeWidth + corridor.WallThickness
 	assert(outer < hub.Width / 2, "valley walls fit inside the plateau front")
-	assert(zone.Width / 2 + zone.ServerPadding < corridor.Width / 2, "throw zone fits the valley mouth")
-	assert(zone.ZMax == WorldConfig.ThrowOriginZ and zone.ZMax == hub.Depth, "zone ends at the cliff edge")
+	assert(zone.Width == corridor.Width + 2 * corridor.LedgeWidth, "strip spans the valley edge to edge")
+	assert(zone.ZMax - zone.ZMin <= 8, "strip is narrow")
+	assert(zone.ZMax == WorldConfig.ThrowOriginZ and zone.ZMax == hub.Depth, "strip ends at the cliff edge")
+	assert(zone.EdgeBarrier > 7.5, "cliff barrier is higher than a jump")
 	assert(corridor.FloorY < 0, "valley lies below the plateau")
 	assert(zone.LandingSpreadX < corridor.Width / 2, "capsules land on the valley floor")
-	local stairsEnd = zone.Width / 2 + corridor.Stairs.GapFromZone + (-corridor.FloorY - 1) * corridor.Stairs.Run
-	assert(stairsEnd <= corridor.Width / 2, "stairs fit the valley floor")
-	local lbLeft = WorldConfig.Leaderboards.X - 1.5 * WorldConfig.Leaderboards.Width - WorldConfig.Leaderboards.Gap
-	assert(lbLeft > zone.Width / 2 + zone.ServerPadding, "leaderboards stay clear of the throw zone")
+	-- Side objects stay clear of the strip.
+	local lb = WorldConfig.Leaderboards
+	assert(lb.Z - 1.5 * lb.Width - lb.Gap >= walls.LedgeWidth and lb.Z + 1.5 * lb.Width + lb.Gap <= hub.Depth, "leaderboards fit on the left wall")
+	assert(lb.Bottom > walls.LedgeHeight + walls.CapHeight, "leaderboards hang above the side ledge")
+	assert(WorldConfig.Seller.Z + 6 < zone.ZMin, "buyer stall stays behind the strip")
 	assert(#WorldConfig.PlotColors >= plot.Count, "a colour per lab")
 	for _, biome in BiomeConfig.List do
 		assert(#WorldConfig.BiomeProps[biome.Index] > 0, "props for " .. biome.Id)
 		assert(type(biome.WallColor) == "string", "wall colour for " .. biome.Id)
 	end
+end)
+
+test("throw can start anywhere along the strip", function()
+	local zone = WorldConfig.ThrowZone
+	local midZ = (zone.ZMin + zone.ZMax) / 2
+	for x = -zone.Width / 2, zone.Width / 2, 4 do
+		assert(Formulas.inThrowZone(x, midZ), "inside at x = " .. x)
+	end
+	assert(not Formulas.inThrowZone(zone.Width / 2 + 1, midZ), "past the valley edge is outside")
+end)
+
+test("every zone lands beyond the cliff, in order", function()
+	local last = WorldConfig.ThrowZone.ZMax
+	for _, zone in ZoneConfig.List do
+		local z0 = WorldConfig.ThrowOriginZ + zone.StartDistance
+		assert(z0 >= last, "zone " .. zone.Index .. " starts after the previous one")
+		last = WorldConfig.ThrowOriginZ + zone.EndDistance
+	end
+	assert(#ZoneConfig.List == 66, "66 zones")
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))

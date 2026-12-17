@@ -76,7 +76,7 @@ function Props.Cactus(parent: Instance, base: CFrame, s: number, c: Colors)
 	local green = hex("#3FA34D")
 	blk(parent, "Cactus", base, s, Vector3.new(4, 14, 4), Vector3.new(0, 7, 0), green)
 	blk(parent, "Arm", base, s, Vector3.new(5, 2.5, 2.5), Vector3.new(3.5, 6, 0), green)
-	blk(parent, "ArmUp", base, s, Vector3.new(2.5, 5, 2.5), Vector3.new(5.5, 9, 0), green)
+	blk(parent, "ArmUp", base, s, Vector3.new(2.3, 5, 2.3), Vector3.new(5.5, 9, 0), green) -- thinner than Arm: no shared faces
 end
 
 function Props.Pillar(parent: Instance, base: CFrame, s: number, c: Colors)
@@ -113,20 +113,26 @@ end
 
 -- Structures --------------------------------------------------------------
 
--- Low toy fence from a to b (ground points): posts every `spacing` studs plus one rail.
-function Props.Fence(parent: Instance, a: Vector3, b: Vector3, height: number, spacing: number, wood: Color3, post: Color3)
-	local delta = b - a
-	local length = delta.Magnitude
-	local dir = delta.Unit
-	local look = CFrame.lookAt(a, b) -- -Z along the fence
-	local posts = math.max(1, math.ceil(length / spacing))
-	local postW = math.max(0.6, height * 0.5)
-	for i = 0, posts do
-		local p = a + dir * (length * i / posts)
-		Parts.part(parent, "Post", Vector3.new(postW, height + 0.3, postW), CFrame.new(p + Vector3.new(0, (height + 0.3) / 2, 0)) * look.Rotation, post)
+-- Toy fence along a polyline of ground points: one post per `spacing` studs (corner posts
+-- are shared, never doubled) and two rails per segment. Rails end at post centres, so
+-- every rail end is buried inside a post.
+function Props.Fence(parent: Instance, points: { Vector3 }, height: number, spacing: number, postW: number, railW: number, wood: Color3, post: Color3)
+	local postH = height
+	for i = 1, #points - 1 do
+		local a, b = points[i], points[i + 1]
+		local delta = b - a
+		local length = delta.Magnitude
+		local dir = delta.Unit
+		local rot = CFrame.lookAt(a, b).Rotation -- -Z along the segment
+		local posts = math.max(1, math.ceil(length / spacing))
+		for k = if i == 1 then 0 else 1, posts do
+			local p = a + dir * (length * k / posts)
+			Parts.part(parent, "Post", Vector3.new(postW, postH, postW), CFrame.new(p + Vector3.new(0, postH / 2, 0)) * rot, post)
+		end
+		for _, h in { height * 0.35, height * 0.8 } do
+			Parts.part(parent, "Rail", Vector3.new(railW, railW, length), CFrame.new(a + delta / 2 + Vector3.new(0, h, 0)) * rot, wood)
+		end
 	end
-	local mid = a + delta / 2 + Vector3.new(0, height * 0.65, 0)
-	Parts.part(parent, "Rail", Vector3.new(postW * 0.6, height * 0.35, length), CFrame.new(mid) * look.Rotation, wood)
 end
 
 -- Striped awning roof (alternating colours) centred on cf.

@@ -1,6 +1,6 @@
 --!strict
 -- Assigns one of the 6 labs to each player, spawns them there and keeps the
--- gate sign (avatar, name, income per second) up to date.
+-- owner plate on the fence (name, income per second) up to date.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -18,15 +18,12 @@ end
 
 local function setSign(plot: Model, owner: Player?)
 	local gui = signGui(plot)
-	local avatar = gui:FindFirstChild("Avatar") :: ImageLabel
 	local name = gui:FindFirstChild("OwnerName") :: TextLabel
 	local income = gui:FindFirstChild("Income") :: TextLabel
 	if owner then
-		avatar.Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", owner.UserId)
 		name.Text = owner.DisplayName .. "'s Lab"
 		income.Text = "$0/s"
 	else
-		avatar.Image = ""
 		name.Text = "Empty Lab"
 		income.Text = ""
 	end

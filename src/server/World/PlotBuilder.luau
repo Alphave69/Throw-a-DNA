@@ -1,7 +1,7 @@
 --!strict
--- Six open pens in one row along the back of the plateau. Entrance faces +Z.
--- Each pen: pixel lab grass, a knee-high toy fence, an entrance with the owner sign
--- (avatar, name, income), a capacity panel and small science decor in the back corners.
+-- Six open pens in one row in the middle of the plateau. Entrance faces +Z.
+-- Each pen: pixel lab grass, a chest-high toy fence, small plates on the front fence
+-- (owner name + income on one side, capacity on the other) and science decor in the back corners.
 -- The personal pull-up bar and DNA shop stand OUTSIDE the pen, in front of the entrance.
 -- The middle of the pen stays empty: mutants will roam there (Phase 2). All sizes: WorldConfig.Plot.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,42 +24,33 @@ function PlotBuilder.centerX(index: number): number
 	return -total / 2 + p.Width / 2 + (index - 1) * (p.Width + p.Gap)
 end
 
--- Owner sign: avatar on the left, name and income on the right. PlotService fills it.
+-- Small owner plate on the front fence: name and income. PlotService fills it.
 local function ownerSign(parent: Instance, cf: CFrame, accent: Color3): Part
 	local s = WorldConfig.Plot.Sign
-	local board = Parts.part(parent, "OwnerSign", Vector3.new(s.Width, s.Height, 0.5), cf, hex(C.Board), Enum.Material.SmoothPlastic)
-	Parts.part(parent, "OwnerSignBorder", Vector3.new(s.Width + 0.6, s.Height + 0.6, 0.3), cf * CFrame.new(0, 0, 0.3), accent)
+	local board = Parts.part(parent, "OwnerSign", Vector3.new(s.Width, s.Height, 0.3), cf, hex(C.Board))
+	-- Border sits behind the board (local +Z), thinner, so no face lies on a board face.
+	Parts.part(parent, "OwnerSignBorder", Vector3.new(s.Width + 0.4, s.Height + 0.4, 0.2), cf * CFrame.new(0, 0, 0.25), accent)
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Front
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 40
+	gui.PixelsPerStud = 50
 	gui.LightInfluence = 0
-	local avatar = Instance.new("ImageLabel")
-	avatar.Name = "Avatar"
-	avatar.Size = UDim2.fromScale(0.3, 0.86)
-	avatar.Position = UDim2.fromScale(0.02, 0.07)
-	avatar.BackgroundColor3 = accent
-	avatar.Image = ""
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.2, 0)
-	corner.Parent = avatar
-	avatar.Parent = gui
 	local specs: { { Name: string, Y: number, Text: string, Color: Color3 } } = {
-		{ Name = "OwnerName", Y = 0.08, Text = "Empty Lab", Color = Color3.new(1, 1, 1) },
-		{ Name = "Income", Y = 0.55, Text = "", Color = hex("#5BD95B") },
+		{ Name = "OwnerName", Y = 0.06, Text = "Empty Lab", Color = Color3.new(1, 1, 1) },
+		{ Name = "Income", Y = 0.54, Text = "", Color = hex("#5BD95B") },
 	}
 	for _, spec in specs do
 		local t = Instance.new("TextLabel")
 		t.Name = spec.Name
-		t.Size = UDim2.fromScale(0.64, 0.4)
-		t.Position = UDim2.fromScale(0.34, spec.Y)
+		t.Size = UDim2.fromScale(0.92, 0.4)
+		t.Position = UDim2.fromScale(0.04, spec.Y)
 		t.BackgroundTransparency = 1
 		t.Font = Enum.Font.FredokaOne
 		t.TextScaled = true
 		t.Text = spec.Text
 		t.TextColor3 = spec.Color
 		local stroke = Instance.new("UIStroke")
-		stroke.Thickness = 4
+		stroke.Thickness = 3
 		stroke.Parent = t
 		t.Parent = gui
 	end
@@ -71,7 +62,7 @@ end
 local function pullUpBar(model: Model, base: CFrame, accent: Color3, plotId: number)
 	local b = WorldConfig.Plot.Bar
 	local metal, dark = hex("#C9D3E0"), hex("#4A4E5A")
-	local pad = Parts.part(model, "PullUpBase", Vector3.new(b.Width + 1.5, 0.3, 3), base * CFrame.new(0, 0.15, 0), accent)
+	local pad = Parts.studs(Parts.part(model, "PullUpBase", Vector3.new(b.Width + 1.5, 0.3, 3), base * CFrame.new(0, 0.15, 0), accent))
 	for _, x in { -b.Width / 2, b.Width / 2 } do
 		Parts.part(model, "PullUpPost", Vector3.new(0.5, b.Height + 0.5, 0.5), base * CFrame.new(x, (b.Height + 0.5) / 2, 0), dark)
 		Parts.part(model, "PullUpCap", Vector3.new(0.8, 0.5, 0.8), base * CFrame.new(x, b.Height + 0.75, 0), accent)
@@ -88,10 +79,11 @@ local function shopKiosk(model: Model, base: CFrame, accent: Color3, plotId: num
 	local white, wood = hex(C.White), hex(C.Wood)
 	-- base faces +Z (toward the common area); local -Z is the customer side.
 	local counter = Parts.part(model, "ShopCounter", Vector3.new(w, ch, 1.4), base * CFrame.new(0, ch / 2, -1.2), wood)
-	Parts.part(model, "ShopCounterTop", Vector3.new(w + 0.4, 0.3, 1.8), base * CFrame.new(0, ch + 0.15, -1.2), accent)
+	Parts.studs(Parts.part(model, "ShopCounterTop", Vector3.new(w + 0.4, 0.3, 1.8), base * CFrame.new(0, ch + 0.15, -1.2), accent))
 	Parts.part(model, "ShopBack", Vector3.new(w, roof, 0.4), base * CFrame.new(0, roof / 2, 1.6), hex("#E8F6FF"))
 	for _, x in { -(w / 2 - 0.2), w / 2 - 0.2 } do
-		Parts.part(model, "ShopPost", Vector3.new(0.4, roof, 0.4), base * CFrame.new(x, roof / 2, -1.9), wood)
+		-- In front of the counter (not through it), so no post face lies on a counter face.
+		Parts.part(model, "ShopPost", Vector3.new(0.4, roof, 0.4), base * CFrame.new(x, roof / 2, -2.25), wood)
 	end
 	Props.Awning(model, base * CFrame.new(0, roof + 0.6, -0.2), w + 1, 4.4, accent, white)
 	Parts.sign(model, "ShopSign", Vector3.new(w, 1.4, 0.4), base * CFrame.new(0, roof + 2.1, -2.3), "DNA SHOP", hex("#2ECC71"))
@@ -119,27 +111,24 @@ local function buildPlot(parent: Instance, index: number): Model
 	-- Floor: a 0.4-stud step above the plateau grass.
 	Parts.pixelFloor(model, cx - hx, back, cx + hx, front, y, p.PixelTile, hex(C.LabGrassA), { hex(C.LabGrassB), hex(C.GrassB) }, 0.4, rng)
 
-	-- Knee-high fence: back and sides closed, front split by the entrance.
+	-- Chest-high fence as one polyline (shared corner posts), open at the entrance.
+	-- Posts stand on the plateau grass (y = 0) so none floats past the floor edge.
 	local gate = p.EntranceWidth / 2
-	local h, sp = p.FenceHeight, p.FencePostSpacing
-	Props.Fence(model, Vector3.new(cx - hx, y, back), Vector3.new(cx + hx, y, back), h, sp, wood, woodDark)
-	Props.Fence(model, Vector3.new(cx - hx, y, back), Vector3.new(cx - hx, y, front), h, sp, wood, woodDark)
-	Props.Fence(model, Vector3.new(cx + hx, y, back), Vector3.new(cx + hx, y, front), h, sp, wood, woodDark)
-	Props.Fence(model, Vector3.new(cx - hx, y, front), Vector3.new(cx - gate, y, front), h, sp, wood, woodDark)
-	Props.Fence(model, Vector3.new(cx + gate, y, front), Vector3.new(cx + hx, y, front), h, sp, wood, woodDark)
+	Props.Fence(model, {
+		Vector3.new(cx - gate, 0, front),
+		Vector3.new(cx - hx, 0, front),
+		Vector3.new(cx - hx, 0, back),
+		Vector3.new(cx + hx, 0, back),
+		Vector3.new(cx + hx, 0, front),
+		Vector3.new(cx + gate, 0, front),
+	}, p.FenceHeight, p.FencePostSpacing, p.FencePost, p.FenceRail, wood, woodDark)
 
-	-- Entrance: two slim posts carrying the owner sign above head height.
-	local sign = p.Sign
-	local postTop = sign.Bottom + sign.Height + 0.4
-	for _, side in { -1, 1 } do
-		Parts.part(model, "GatePost", Vector3.new(0.8, postTop, 0.8), CFrame.new(cx + side * (gate + 0.4), postTop / 2, front), accent)
-	end
-	ownerSign(model, CFrame.new(cx, sign.Bottom + sign.Height / 2, front + 0.7) * FACE_PLUS_Z, accent)
-
-	-- Capacity panel on a short post at the front fence (upgrades arrive with the Phase 2 lab system).
-	local panelX = cx + hx - 5
-	Parts.part(model, "CapacityPost", Vector3.new(0.5, 2.6, 0.5), CFrame.new(panelX, 1.3, front + 0.2), woodDark)
-	Parts.sign(model, "CapacityPanel", Vector3.new(4.6, 1.8, 0.3), CFrame.new(panelX, 3.4, front + 0.6) * FACE_PLUS_Z, string.format("CAPACITY %d\nUPGRADE SOON", EconomyConfig.PlotCapacity), hex("#3B4A8C"))
+	-- Plates on the outer face of the front fence, either side of the entrance.
+	-- Each plate's border back face rests on the posts' front face (post face = front + FencePost/2).
+	local postFace = front + p.FencePost / 2
+	ownerSign(model, CFrame.new(cx + p.Sign.OffsetX, p.Sign.CenterY, postFace + 0.35) * FACE_PLUS_Z, accent)
+	local cap = p.Capacity
+	Parts.sign(model, "CapacityPanel", Vector3.new(cap.Width, cap.Height, 0.3), CFrame.new(cx + cap.OffsetX, cap.CenterY, postFace + 0.21) * FACE_PLUS_Z, string.format("CAPACITY %d\nUPGRADE SOON", EconomyConfig.PlotCapacity), hex("#3B4A8C"))
 
 	-- Personal training and shop, outside the pen in front of the entrance.
 	pullUpBar(model, CFrame.new(cx + p.Bar.OffsetX, 0, front + p.Bar.OffsetZ), accent, index)

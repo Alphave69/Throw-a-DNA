@@ -7,12 +7,6 @@ local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
 local Parts = {}
 
-local NO_STUDS: { [Enum.Material]: boolean } = {
-	[Enum.Material.Neon] = true,
-	[Enum.Material.Glass] = true,
-	[Enum.Material.ForceField] = true,
-}
-
 function Parts.hex(c: string): Color3
 	return Color3.fromHex(c)
 end
@@ -24,7 +18,7 @@ function Parts.folder(parent: Instance, name: string): Folder
 	return f
 end
 
--- Anchored part. Blocks get classic studs on top (one surface setting, not one part per stud).
+-- Anchored smooth part. Studs are opt-in per part (Parts.studs) unless WorldConfig.UseStuds.
 function Parts.part(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material?, shape: Enum.PartType?): Part
 	local p = Instance.new("Part")
 	p.Name = name
@@ -32,16 +26,20 @@ function Parts.part(parent: Instance, name: string, size: Vector3, cf: CFrame, c
 	p.Size = size
 	p.CFrame = cf
 	p.Color = color
-	p.Material = material or Enum.Material.Plastic
+	p.Material = material or Enum.Material.SmoothPlastic
 	p.Shape = shape or Enum.PartType.Block
-	if WorldConfig.UseStuds and p.Shape == Enum.PartType.Block and not NO_STUDS[p.Material] then
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if WorldConfig.UseStuds and p.Shape == Enum.PartType.Block then
 		p.TopSurface = Enum.SurfaceType.Studs
-		p.BottomSurface = Enum.SurfaceType.Inlet
-	else
-		p.TopSurface = Enum.SurfaceType.Smooth
-		p.BottomSurface = Enum.SurfaceType.Smooth
 	end
 	p.Parent = parent
+	return p
+end
+
+-- Classic toy studs on a block's top face (a surface setting, not extra parts).
+function Parts.studs(p: Part): Part
+	p.TopSurface = Enum.SurfaceType.Studs
 	return p
 end
 
@@ -58,8 +56,10 @@ end
 
 -- Checker floor: the base part has colour A; colour-B tiles sit on half the cells
 -- (0.2 studs proud), so a checker costs half a part per cell.
-function Parts.checker(parent: Instance, x0: number, z0: number, x1: number, z1: number, topY: number, tileX: number, tileZ: number, colorA: Color3, colorB: Color3)
-	Parts.box(parent, "Floor", Vector3.new(x0, topY - 4, z0), Vector3.new(x1, topY, z1), colorA)
+-- `bottom` (default topY - 4) lets a raised layer sit ON a floor instead of sinking into it,
+-- so its side faces never share a plane with the floor's side faces.
+function Parts.checker(parent: Instance, x0: number, z0: number, x1: number, z1: number, topY: number, tileX: number, tileZ: number, colorA: Color3, colorB: Color3, bottom: number?)
+	Parts.box(parent, "Floor", Vector3.new(x0, bottom or (topY - 4), z0), Vector3.new(x1, topY, z1), colorA)
 	local i = 0
 	for x = x0, x1 - 0.01, tileX do
 		local j = 0
@@ -75,59 +75,46 @@ function Parts.checker(parent: Instance, x0: number, z0: number, x1: number, z1:
 end
 
 -- Pixel grass: base slab in `base`, then ~fill of the tile-sized cells get one of `shades`
--- (0.15 proud). Deterministic for a given rng.
+-- (0.15 proud, so no face is shared with the slab top). Deterministic for a given rng.
 function Parts.pixelFloor(parent: Instance, x0: number, z0: number, x1: number, z1: number, topY: number, tile: number, base: Color3, shades: { Color3 }, fill: number, rng: Random)
 	Parts.box(parent, "Floor", Vector3.new(x0, topY - 4, z0), Vector3.new(x1, topY, z1), base)
 	for x = x0, x1 - 0.01, tile do
 		for z = z0, z1 - 0.01, tile do
 			if rng:NextNumber() < fill then
 				local shade = shades[rng:NextInteger(1, #shades)]
-				local px = Parts.box(parent, "Pixel", Vector3.new(x, topY, z), Vector3.new(math.min(x + tile, x1), topY + 0.15, math.min(z + tile, z1)), shade)
+				-- Inset 0.02 per side: pixel faces never line up with the slab's or props' faces.
+				local px = Parts.box(parent, "Pixel", Vector3.new(x + 0.02, topY, z + 0.02), Vector3.new(math.min(x + tile, x1) - 0.02, topY + 0.15, math.min(z + tile, z1) - 0.02), shade)
 				px.CanQuery = false
 			end
 		end
 	end
 end
 
--- Big round studs (real cylinders) on top of an XZ rectangle at height topY.
-function Parts.bigStuds(parent: Instance, x0: number, z0: number, x1: number, z1: number, topY: number, color: Color3)
-	local st = WorldConfig.BigStuds
-	local cols = math.max(1, math.floor((x1 - x0) / st.Spacing))
-	local rows = math.max(1, math.floor((z1 - z0) / st.Spacing))
-	local dx, dz = (x1 - x0) / cols, (z1 - z0) / rows
-	for i = 0, cols - 1 do
-		for j = 0, rows - 1 do
-			local cf = CFrame.new(x0 + dx * (i + 0.5), topY + st.Height / 2, z0 + dz * (j + 0.5))
-			local stud = Parts.cylinder(parent, "Stud", st.Height, st.Diameter, cf, color)
-			stud.CanCollide = false
-			stud.CanQuery = false
-		end
-	end
-end
-
--- Dirt block from `bottom` up to `top`, with a grass cap above `top`, over the XZ rectangle.
+-- Dirt from `bottom` to `top` in soft horizontal strata, with a grass cap above `top`.
+-- Strata touch each other only through hidden inner faces.
 function Parts.wall(parent: Instance, x0: number, z0: number, x1: number, z1: number, bottom: number, top: number, dirt: Color3, grass: Color3)
-	local cap = WorldConfig.Walls.CapHeight
-	Parts.box(parent, "Dirt", Vector3.new(x0, bottom, z0), Vector3.new(x1, top, z1), dirt)
-	Parts.box(parent, "GrassCap", Vector3.new(x0, top, z0), Vector3.new(x1, top + cap, z1), grass)
+	local w = WorldConfig.Walls
+	local band = dirt:Lerp(Color3.new(1, 1, 1), w.DirtBandShade)
+	local y, i = top, 0
+	while y > bottom do
+		local y0 = math.max(bottom, y - w.DirtBand)
+		if y0 - bottom < 1 then
+			y0 = bottom -- no sliver at the bottom
+		end
+		Parts.box(parent, "Dirt", Vector3.new(x0, y0, z0), Vector3.new(x1, y, z1), if i % 2 == 0 then dirt else band)
+		y, i = y0, i + 1
+	end
+	Parts.box(parent, "GrassCap", Vector3.new(x0, top, z0), Vector3.new(x1, top + w.CapHeight, z1), grass)
 end
 
--- Blocky grass hanging over the top edge of a wall face. `from`/`to` run along the
--- top edge (y = top of the cap); `out` is the face normal (points away from the wall).
-function Parts.drips(parent: Instance, from: Vector3, to: Vector3, out: Vector3, grass: Color3, rng: Random, scale: number?)
-	local k = scale or 1
-	local length = (to - from).Magnitude
-	local dir = (to - from).Unit
-	local along = 0
-	while along < length - 4 * k do
-		local w = rng:NextNumber(5, 9) * k
-		local h = rng:NextNumber(3, 9) * k
-		local centre = from + dir * (along + w / 2) + out * 0.6 * k - Vector3.new(0, h / 2, 0)
-		local size = if math.abs(dir.X) > 0.5 then Vector3.new(w, h, 1.4 * k) else Vector3.new(1.4 * k, h, w)
-		local p = Parts.part(parent, "GrassDrip", size, CFrame.new(centre), grass)
-		p.CanCollide = false
-		along += w + rng:NextNumber(3, 10) * k
-	end
+-- Rounded grass lip along an exposed cap edge, from a to b (horizontal, at the cap's mid height).
+-- Slightly fatter than the cap, so its top never shares the cap's top plane.
+function Parts.lip(parent: Instance, a: Vector3, b: Vector3, grass: Color3)
+	local d = WorldConfig.Walls.CapHeight * WorldConfig.Walls.LipScale
+	local mid = (a + b) / 2
+	local look = CFrame.lookAt(mid, b) * CFrame.Angles(0, math.rad(90), 0) -- cylinder axis (X) along a->b
+	local lip = Parts.part(parent, "GrassLip", Vector3.new((b - a).Magnitude, d, d), look, grass, nil, Enum.PartType.Cylinder)
+	lip.CanQuery = false
 end
 
 -- Big outlined text on one face of a part.
