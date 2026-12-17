@@ -67,6 +67,7 @@ function Parts.checker(parent: Instance, x0: number, z0: number, x1: number, z1:
 			if (i + j) % 2 == 0 then
 				local tile = Parts.box(parent, "Tile", Vector3.new(x, topY, z), Vector3.new(math.min(x + tileX, x1), topY + 0.2, math.min(z + tileZ, z1)), colorB)
 				tile.CanQuery = false
+				tile.CastShadow = false -- 0.2-stud relief: shadow would only add speckle
 			end
 			j += 1
 		end
@@ -85,6 +86,7 @@ function Parts.pixelFloor(parent: Instance, x0: number, z0: number, x1: number, 
 				-- Inset 0.02 per side: pixel faces never line up with the slab's or props' faces.
 				local px = Parts.box(parent, "Pixel", Vector3.new(x + 0.02, topY, z + 0.02), Vector3.new(math.min(x + tile, x1) - 0.02, topY + 0.15, math.min(z + tile, z1) - 0.02), shade)
 				px.CanQuery = false
+				px.CastShadow = false
 			end
 		end
 	end
@@ -125,6 +127,7 @@ function Parts.pebbles(parent: Instance, face: CFrame, width: number, height: nu
 			local p = Parts.part(parent, "Pebble", Vector3.new(thick, d, d), cf, if rng:NextNumber() < 0.7 then dark else light, nil, Enum.PartType.Cylinder)
 			p.CanCollide = false
 			p.CanQuery = false
+			p.CastShadow = false
 		end
 	end
 end

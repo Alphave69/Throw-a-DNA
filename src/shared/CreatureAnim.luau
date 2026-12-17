@@ -3,6 +3,7 @@
 -- Squash & stretch: `squash` scales the body height; width and depth get 1/sqrt(squash),
 -- so the volume stays the same.
 local CreatureConfig = require(script.Parent.Config.CreatureConfig)
+local CreatureMesh = require(script.Parent.CreatureMesh)
 
 type Emotion = CreatureConfig.Emotion
 
@@ -28,22 +29,46 @@ function CreatureAnim.topY(ax: Axes, x: number, z: number): number
 	return ax.CY + ax.B * math.sqrt(math.max(0, k))
 end
 
--- Point on the body surface in direction (dx, dy, dz) from the body centre, and the outward
--- surface normal there (both as numbers: px, py, pz, nx, ny, nz).
-function CreatureAnim.surfaceAlong(ax: Axes, dx: number, dy: number, dz: number): (number, number, number, number, number, number)
-	local t = 1 / math.sqrt((dx / ax.A) ^ 2 + (dy / ax.B) ^ 2 + (dz / ax.C) ^ 2)
-	local px, py, pz = dx * t, dy * t, dz * t
-	local nx, ny, nz = px / ax.A ^ 2, py / ax.B ^ 2, pz / ax.C ^ 2
-	local n = math.sqrt(nx * nx + ny * ny + nz * nz)
-	return px, py + ax.CY, pz, nx / n, ny / n, nz / n
+-- Overall height (horn tips) of a slime-type model at a scale (the drop mesh decides it).
+local heights: { [any]: number } = {}
+function CreatureAnim.height(m: any, scale: number): number
+	local h = heights[m]
+	if not h then
+		h = CreatureMesh.build(m.Body, 1).Max[2]
+		heights[m] = h
+	end
+	return (h :: number) * scale
 end
 
--- Overall height (horn tips) of a slime-type model at a scale.
-function CreatureAnim.height(m: any, scale: number): number
-	local ax = CreatureAnim.axes(m.Body, scale)
-	local h = m.Horn
-	local base = CreatureAnim.topY(ax, h.X * scale, 0)
-	return base + (h.Size[2] - h.Embed) * scale * math.cos(math.rad(h.Tilt))
+export type Surface = {
+	frontZ: (x: number, y: number) -> number,
+	normal: (x: number, y: number) -> (number, number, number),
+}
+
+-- Front surface of the body the face is placed on: the drop mesh, or the fallback ellipsoid.
+function CreatureAnim.surface(m: any, k: number, mesh: boolean): Surface
+	if mesh then
+		return {
+			frontZ = function(x: number, y: number): number
+				return CreatureMesh.frontZ(m.Body, k, x, y)
+			end,
+			normal = function(x: number, y: number): (number, number, number)
+				return CreatureMesh.frontNormal(m.Body, k, x, y)
+			end,
+		}
+	end
+	local ax = CreatureAnim.axes(m.Body, k)
+	return {
+		frontZ = function(x: number, y: number): number
+			return CreatureAnim.frontZ(ax, x, y)
+		end,
+		normal = function(x: number, y: number): (number, number, number)
+			local z = CreatureAnim.frontZ(ax, x, y)
+			local nx, ny, nz = x / ax.A ^ 2, (y - ax.CY) / ax.B ^ 2, z / ax.C ^ 2
+			local l = math.sqrt(nx * nx + ny * ny + nz * nz)
+			return nx / l, ny / l, nz / l
+		end,
+	}
 end
 
 -- Moves a rest-pose point with the squashed body; the bottom stays on the ground.

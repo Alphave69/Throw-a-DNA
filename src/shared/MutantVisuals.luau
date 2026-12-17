@@ -9,6 +9,7 @@ local SizeConfig = require(script.Parent.Config.SizeConfig)
 local MutationConfig = require(script.Parent.Config.MutationConfig)
 local CreatureConfig = require(script.Parent.Config.CreatureConfig)
 local CreatureAnim = require(script.Parent.CreatureAnim)
+local CreatureMesh = require(script.Parent.CreatureMesh)
 
 local BASE_HEIGHT = 7 -- studs at Normal size, taller than a default character
 local BLACK = Color3.new(0, 0, 0)
@@ -49,10 +50,11 @@ local EYES: { [string]: Vector3 } = {
 local MutantVisuals = {}
 
 -- ===== Baby Slime ==========================================================================
--- Every piece is a smooth ellipsoid (Part + SpecialMesh Sphere): no blocks, no visible seams.
--- Parts carry attributes for SlimeRig: Role (Body/Eye/Iris/Shine/Arc/Brow/Horn/Dna/Bubble/Gloss)
--- and Side (-1/1 for paired parts). Only the body and horns are see-through; everything inside
--- the body is opaque, so no transparent part is ever sorted against another inside it.
+-- Body: one smooth drop-shaped mesh with grown-in horns (see bodyTemplate below). Face, DNA and
+-- bubbles: smooth ellipsoids (Part + SpecialMesh Sphere). Parts carry attributes for SlimeRig:
+-- Role (Body/Eye/Iris/Shine/Arc/Brow/Horn/Dna/Glow/Bubble) and Side (-1/1 for paired parts).
+-- See-through: the body and the soft core glow only; everything else inside is opaque, so no
+-- hard-edged transparent parts are sorted against each other.
 
 type Look = { Material: Enum.Material?, Transparency: number?, Shadow: boolean?, Role: string, Side: number? }
 
@@ -92,42 +94,122 @@ local function segment(model: Model, name: string, a: Vector3, b: Vector3, thick
 	ellipsoid(model, name, Vector3.new(thickness, thickness, (b - a).Magnitude), CFrame.lookAt(mid, b), color, { Material = Enum.Material.Neon, Role = "Dna" })
 end
 
-local function buildSlime(m: any, name: string, k: number, bodyColor: Color3?, silhouette: boolean?, withLight: boolean): Model
+-- ----- Body: one smooth drop mesh with grown-in horns ---------------------------------------
+-- Sources, best first: an uploaded copy of the mesh (Body.MeshAssetId), the mesh built in the
+-- game with EditableMesh, and if neither is allowed, an ellipsoid body with ellipsoid horns.
+-- One template per model on this machine; every slime clones it (no rebuild per slime).
+
+type BodyTemplate = { part: BasePart, size: Vector3, centre: Vector3, mode: string }
+local templates: { [string]: BodyTemplate } = {}
+local noMesh: { [string]: boolean } = {} -- every mesh source failed: use the ellipsoid body
+
+local function meshFromEditable(m: any): (BasePart, Vector3, Vector3)
+	local AssetService = game:GetService("AssetService")
+	local data = CreatureMesh.build(m.Body, 1)
+	local em = AssetService:CreateEditableMesh()
+	local ids, nids = {}, {}
+	for i, v in data.Vertices do
+		ids[i] = em:AddVertex(Vector3.new(v[1], v[2], v[3]))
+		local n = data.Normals[i]
+		nids[i] = em:AddNormal(Vector3.new(n[1], n[2], n[3]))
+	end
+	for _, t in data.Triangles do
+		local f = em:AddTriangle(ids[t[1]], ids[t[2]], ids[t[3]])
+		em:SetFaceNormals(f, { nids[t[1]], nids[t[2]], nids[t[3]] })
+	end
+	local part = AssetService:CreateMeshPartAsync(Content.fromObject(em), { CollisionFidelity = Enum.CollisionFidelity.Box })
+	return part, Vector3.new(data.Min[1], data.Min[2], data.Min[3]), Vector3.new(data.Max[1], data.Max[2], data.Max[3])
+end
+
+local function meshFromAsset(m: any): (BasePart, Vector3, Vector3)
+	local AssetService = game:GetService("AssetService")
+	local data = CreatureMesh.build(m.Body, 1) -- bounds only: the asset is this same mesh
+	local part = AssetService:CreateMeshPartAsync(Content.fromUri(m.Body.MeshAssetId), { CollisionFidelity = Enum.CollisionFidelity.Box })
+	return part, Vector3.new(data.Min[1], data.Min[2], data.Min[3]), Vector3.new(data.Max[1], data.Max[2], data.Max[3])
+end
+
+-- Yields the first time for each model (mesh creation), then returns the cached template.
+local function bodyTemplate(key: string, m: any): BodyTemplate?
+	if noMesh[key] then
+		return nil
+	end
+	local cached = templates[key]
+	if cached then
+		return cached
+	end
+	type Source = { name: string, make: (any) -> (BasePart, Vector3, Vector3) }
+	local sources: { Source } = {}
+	if m.Body.MeshAssetId ~= "" then
+		table.insert(sources, { name = "asset", make = meshFromAsset })
+	end
+	table.insert(sources, { name = "generated", make = meshFromEditable })
+	for _, src in sources do
+		local ok, part, mn, mx = pcall(src.make, m)
+		if ok then
+			local t: BodyTemplate = { part = part, size = (mx :: Vector3) - (mn :: Vector3), centre = ((mn :: Vector3) + (mx :: Vector3)) / 2, mode = src.name }
+			templates[key] = t
+			print(string.format("[Creature] %s body: %s mesh", m.Name, src.name))
+			return t
+		end
+		warn(string.format("[Creature] %s body: %s mesh unavailable (%s)", m.Name, src.name, tostring(part)))
+	end
+	noMesh[key] = true
+	warn(string.format("[Creature] %s body: ellipsoid fallback (no custom mesh allowed here)", m.Name))
+	return nil
+end
+
+local function setupBody(p: BasePart, color: Color3, transparency: number, B: any)
+	p.Name = "Body"
+	p.Color = color
+	p.Material = (Enum.Material :: any)[B.Material]
+	p.Transparency = transparency
+	p.Reflectance = B.Reflectance
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = true
+	p:SetAttribute("Role", "Body")
+	p:SetAttribute("Tint", true)
+end
+
+local function buildSlime(key: string, m: any, name: string, k: number, bodyColor: Color3?, silhouette: boolean?, withLight: boolean): Model
 	local C = m.Colors
 	local hex = Color3.fromHex
-	local body = bodyColor or hex(C.Body)
+	local B = m.Body
+	local body = if silhouette then BLACK else (bodyColor or hex(C.Body))
 	local glow = if bodyColor then bodyColor:Lerp(Color3.new(1, 1, 1), 0.35) else hex(C.Glow)
-	local ax = CreatureAnim.axes(m.Body, k)
+	local transparency = if silhouette then 0 else B.Transparency
 	local model = Instance.new("Model")
 	model.Name = name
 
 	-- Body.
-	local B = m.Body
-	local bodyPart = ellipsoid(model, "Body", Vector3.new(ax.A, ax.B, ax.C) * 2, CFrame.new(0, ax.CY, 0), if silhouette then BLACK else body, {
-		Material = (Enum.Material :: any)[B.Material],
-		Transparency = if silhouette then 0 else B.Transparency,
-		Shadow = true,
-		Role = "Body",
-	})
-	bodyPart.Reflectance = if silhouette then 0 else B.Reflectance
-	bodyPart:SetAttribute("Tint", true)
-
-	-- Horns: tilted outward, base sunk into the top of the body.
-	local H = m.Horn
-	for _, side in { -1, 1 } do
-		local x = side * H.X * k
-		local base = Vector3.new(x, CreatureAnim.topY(ax, x, 0), 0)
-		local cf = CFrame.new(base) * CFrame.Angles(0, 0, -side * math.rad(H.Tilt)) * CFrame.new(0, (H.Size[2] / 2 - H.Embed) * k, 0)
-		local horn = ellipsoid(model, "Horn", v3(H.Size, k), cf, if silhouette then BLACK else glow, {
-			Transparency = if silhouette then 0 else B.Transparency * 0.5,
-			Shadow = true,
-			Role = "Horn",
-			Side = side,
-		})
-		horn:SetAttribute("Base", base)
-		horn:SetAttribute("Tint", true)
+	local template = bodyTemplate(key, m)
+	local mode = if template then "Mesh" else "Ellipsoid"
+	local surf = CreatureAnim.surface(m, k, mode == "Mesh")
+	local bodyPart: BasePart
+	if template then
+		bodyPart = template.part:Clone()
+		bodyPart.Size = template.size * k
+		bodyPart.CFrame = CFrame.new(template.centre * k)
+		setupBody(bodyPart, body, transparency, B)
+		bodyPart.Parent = model
+	else
+		local ax = CreatureAnim.axes(B, k)
+		bodyPart = ellipsoid(model, "Body", Vector3.new(ax.A, ax.B, ax.C) * 2, CFrame.new(0, ax.CY, 0), body, { Role = "Body" })
+		setupBody(bodyPart, body, transparency, B)
+		-- Ellipsoid horns, tilted outward, base sunk into the top of the body.
+		local H = m.FallbackHorn
+		for _, side in { -1, 1 } do
+			local x = side * H.X * k
+			local base = Vector3.new(x, CreatureAnim.topY(ax, x, 0), 0)
+			local cf = CFrame.new(base) * CFrame.Angles(0, 0, -side * math.rad(H.Tilt)) * CFrame.new(0, (H.Size[2] / 2 - H.Embed) * k, 0)
+			local horn = ellipsoid(model, "Horn", v3(H.Size, k), cf, body, { Transparency = transparency, Shadow = true, Role = "Horn", Side = side })
+			horn:SetAttribute("Base", base)
+			horn:SetAttribute("Tint", true)
+		end
 	end
-
+	model:SetAttribute("BodyMode", mode)
 	model:SetAttribute("Height", CreatureAnim.height(m, k))
 	model:SetAttribute("Scale", k)
 	model:SetAttribute("Rig", "Slime")
@@ -139,46 +221,51 @@ local function buildSlime(m: any, name: string, k: number, bodyColor: Color3?, s
 	end
 
 	local white, iris = hex(C.White), hex(C.Iris)
+	-- Orientation lying in the surface at (x, y): front (-Z) along the outward normal.
+	local function onSurface(x: number, y: number, depth: number): CFrame
+		local z = surf.frontZ(x, y)
+		local nx, ny, nz = surf.normal(x, y)
+		local n = Vector3.new(nx, ny, nz)
+		local p = Vector3.new(x, y, z) - n * depth
+		return CFrame.lookAt(p, p + n)
+	end
 
-	-- Eyes: white, dark iris, two highlights; happy "^" arcs (hidden) on the closed eye.
+	-- Eyes: set into the face (only a soft bulge shows), dark iris, flat light reflections,
+	-- happy "^" arcs (hidden) on the closed eye.
 	local E = m.Eye
 	local sd, id = E.Size[3] / 2 * k, E.Iris[3] / 2 * k
 	for _, side in { -1, 1 } do
 		local x, y = side * E.X * k, E.Y * k
-		local eye = CFrame.new(x, y, CreatureAnim.frontZ(ax, x, y) + E.Embed * k) * CFrame.Angles(0, -side * math.rad(E.Yaw), 0)
+		local eye = onSurface(x, y, E.Embed * k)
 		ellipsoid(model, "Eye", v3(E.Size, k), eye, white, { Role = "Eye", Side = side })
-		local irisCf = eye * CFrame.new(-side * E.IrisInset * k, 0, -(sd - id * 0.3))
+		local irisCf = eye * CFrame.new(-side * E.IrisInset * k, 0, -(sd - id * 0.6))
 		ellipsoid(model, "Iris", v3(E.Iris, k), irisCf, iris, { Role = "Iris", Side = side })
-		-- Highlights on the iris front: a big one upper-right and a small one lower-left (viewer side).
+		-- Reflections: thin discs lying on the iris front, big upper-right, small lower-left (viewer side).
 		local ia, ib = E.Iris[1] / 2 * k, E.Iris[2] / 2 * k
-		for _, sh in { { m.Shine.Big, -0.44, 0.45 }, { m.Shine.Small, 0.4, -0.42 } } do
+		for _, sh in { { m.Shine.Big, -0.42, 0.42 }, { m.Shine.Small, 0.4, -0.4 } } do
 			local d, sx, sy = sh[1] * k, sh[2] * ia, sh[3] * ib
 			local front = id * math.sqrt(math.max(0, 1 - (sx / ia) ^ 2 - (sy / ib) ^ 2))
-			ellipsoid(model, "Shine", Vector3.new(d, d, d * 0.5), irisCf * CFrame.new(sx, sy, -front), white, { Material = Enum.Material.Neon, Role = "Shine", Side = side })
+			local t = m.Shine.Depth * k
+			ellipsoid(model, "Shine", Vector3.new(d, d, t), irisCf * CFrame.new(sx, sy, -front + t * 0.3), white, { Material = Enum.Material.Neon, Role = "Shine", Side = side })
 		end
 		local A = m.HappyArc
 		for _, half in { -1, 1 } do
-			local ax2 = x + half * A.Length * 0.38 * k
-			local cf = CFrame.new(ax2, y, CreatureAnim.frontZ(ax, ax2, y) - A.Thickness * 0.2 * k)
-				* CFrame.Angles(0, -side * math.rad(E.Yaw), half * -math.rad(A.Angle))
+			local hx = x + half * A.Length * 0.38 * k
+			local cf = onSurface(hx, y, -A.Thickness * 0.2 * k) * CFrame.Angles(0, 0, half * -math.rad(A.Angle))
 			local arc = ellipsoid(model, "HappyArc", Vector3.new(A.Length, A.Thickness, A.Thickness) * k, cf, iris, { Role = "Arc", Side = side })
 			arc.Transparency = 1
 		end
 	end
 
-	-- Brows above the eyes, resting on the body surface.
+	-- Brows above the eyes, lying flat on the body surface.
 	local W = m.Brow
 	for _, side in { -1, 1 } do
 		local x, y = side * W.X * k, (E.Y + E.Size[2] / 2 + W.Gap) * k
-		-- Lies along the surface: its front (-Z) points along the body normal there.
-		local z = CreatureAnim.frontZ(ax, x, y)
-		local n = Vector3.new(x / ax.A ^ 2, (y - ax.CY) / ax.B ^ 2, z / ax.C ^ 2).Unit
-		local p = Vector3.new(x, y, z) - n * W.Embed * k
-		local cf = CFrame.lookAt(p, p + n)
-		ellipsoid(model, "Brow", v3(W.Size, k), cf, hex(C.Brow), { Role = "Brow", Side = side })
+		ellipsoid(model, "Brow", v3(W.Size, k), onSurface(x, y, W.Embed * k), hex(C.Brow), { Role = "Brow", Side = side })
 	end
 
-	-- Glowing DNA helix inside the belly: two strands of balls joined by thin segments, rungs between.
+	-- Glowing DNA helix in the middle of the body: two strands of balls joined by thin
+	-- segments, rungs between, wrapped in a soft glow.
 	local D = m.Dna
 	local centre = v3(D.Center, k)
 	model:SetAttribute("DnaCenter", centre)
@@ -201,28 +288,22 @@ local function buildSlime(m: any, name: string, k: number, bodyColor: Color3?, s
 		end
 		prev = pts
 	end
+	local G = m.CoreGlow
+	local halo = ellipsoid(model, "CoreGlow", v3(G.Size, k), CFrame.new(centre), glow, { Material = Enum.Material.Neon, Transparency = G.Transparency, Role = "Glow" })
 
-	-- Small opaque bubbles inside the jelly.
+	-- Small bubbles inside the jelly.
 	for _, b in m.Bubbles do
 		ellipsoid(model, "Bubble", Vector3.one * b[4] * k, CFrame.new(b[1] * k, b[2] * k, b[3] * k), hex(C.Bubble), { Role = "Bubble" })
 	end
 
-	-- Glossy highlights on the upper-left of the body, lying on the surface.
-	local G = m.Gloss
-	for i, size in { G.Size, G.SmallSize } do
-		local d = if i == 1 then G.Dir else { G.Dir[1] - 0.22, G.Dir[2] - 0.2, G.Dir[3] }
-		local px, py, pz, nx, ny, nz = CreatureAnim.surfaceAlong(ax, d[1], d[2], d[3])
-		local p, n = Vector3.new(px, py, pz), Vector3.new(nx, ny, nz)
-		ellipsoid(model, "Gloss", v3(size, k), CFrame.lookAt(p, p + n), white, { Transparency = G.Transparency, Role = "Gloss" })
-	end
-
 	if withLight then
+		-- One soft light at the core: the jelly glows from inside, the face is not lit from the front.
 		local light = Instance.new("PointLight")
 		light.Color = glow
 		light.Brightness = m.Light.Brightness
 		light.Range = m.Light.Range * k
 		light.Shadows = false
-		light.Parent = bodyPart
+		light.Parent = halo
 	end
 	return model
 end
@@ -251,7 +332,7 @@ function MutantVisuals.build(mutantId: string, sizeId: string, mutationId: strin
 	local key = CreatureConfig.ByMutantId[mutantId]
 	if key then
 		local tint = if mutation.Color then Color3.fromHex(mutation.Color) else nil
-		local model = buildSlime(CreatureConfig.Models[key], def.Name, size.Scale, tint, silhouette, not noLight)
+		local model = buildSlime(key, CreatureConfig.Models[key], def.Name, size.Scale, tint, silhouette, not noLight)
 		model:SetAttribute("Rainbow", mutation.Id == "Rainbow" and not silhouette)
 		model:SetAttribute("Model", key)
 		return model

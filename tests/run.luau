@@ -18,6 +18,7 @@ local TrainingConfig = Shim.require(Shared.Config.TrainingConfig)
 local WorldConfig = Shim.require(Shared.Config.WorldConfig)
 local CreatureConfig = Shim.require(Shared.Config.CreatureConfig)
 local CreatureAnim = Shim.require(Shared.CreatureAnim)
+local CreatureMesh = Shim.require(Shared.CreatureMesh)
 
 local passed, failed = 0, 0
 local function test(name: string, fn: () -> ())
@@ -357,9 +358,14 @@ test("sunny lighting with shadows, studless grass, pebbles fit the walls", funct
 	local light = project.tree.Lighting
 	assert(light, "Lighting is set in the project")
 	local p = light["$properties"]
-	assert(p.GlobalShadows == true and p.Technology == "ShadowMap", "shadows on")
+	-- Technology is mapped by Unified Lighting: Future = LightingStyle Realistic + Prioritize quality.
+	assert(p.GlobalShadows == true and p.Technology == "Future", "shadows on")
 	assert(p.ShadowSoftness > 0 and p.ShadowSoftness < 0.6, "soft but visible shadows")
 	assert(p.ClockTime >= 10 and p.ClockTime <= 16, "daytime sun")
+	assert(p.EnvironmentDiffuseScale >= 0.8, "sky light gives models volume")
+	assert(light.ColorCorrection["$properties"].Saturation <= 0.1, "saturated, not acid")
+	assert(light.Atmosphere["$properties"].Haze <= 0.4, "no heavy haze")
+	assert(light.Bloom["$properties"].Threshold >= 1.5, "bloom only on neon")
 	assert(WorldConfig.UseStuds == false, "no round studs on grass")
 	assert(WorldConfig.Hub.PixelTile <= 4, "small grass pixels")
 	local pb = WorldConfig.Walls.Pebbles
@@ -390,26 +396,63 @@ test("Baby Slime is 35-45% of an R15 character, top above the knees", function()
 	near(CreatureAnim.height(Slime, 2), 2 * h, 1e-6, "scales linearly")
 end)
 
-local function inside(ax: any, x: number, y: number, z: number, margin: number): boolean
-	return (x / (ax.A - margin)) ^ 2 + ((y - ax.CY) / (ax.B - margin)) ^ 2 + (z / (ax.C - margin)) ^ 2 < 1
-end
+test("Baby Slime body mesh: closed, outward, light, drop-shaped with grown-in horns", function()
+	local B = Slime.Body
+	local mesh = CreatureMesh.build(B, 1)
+	local V, T = mesh.Vertices, mesh.Triangles
+	assert(#T <= 3000, "triangle budget " .. #T)
+	local function v(i: number): (number, number, number)
+		return V[i][1], V[i][2], V[i][3]
+	end
+	local edges: { [string]: number } = {}
+	local volume = 0
+	for _, tri in T do
+		local a, b, c = tri[1], tri[2], tri[3]
+		for _, e in { { a, b }, { b, c }, { c, a } } do
+			local key = math.min(e[1], e[2]) .. ":" .. math.max(e[1], e[2])
+			edges[key] = (edges[key] or 0) + 1
+		end
+		local ax, ay, az = v(a)
+		local bx, by, bz = v(b)
+		local cx, cy, cz = v(c)
+		volume += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6
+	end
+	for key, n in edges do
+		assert(n == 2, "closed surface, edge " .. key)
+	end
+	assert(volume > 0, "triangles wind outward")
+	-- drop: wide base, narrow crown; horns rise above the round top as part of the same surface
+	assert(mesh.Max[2] > B.Top + 0.1, "horns grow out of the crown")
+	assert(-CreatureMesh.frontZ(B, 1, 0, 0.3) > -CreatureMesh.frontZ(B, 1, 0, B.Top * 0.85) + 0.3, "wide base, tapered top")
+	assert(math.abs(mesh.Max[1] + mesh.Min[1]) > 0.005, "slight natural asymmetry")
+	assert(mesh.Min[2] < 0 and mesh.Min[2] > -0.2, "sits on the ground, a little sunk")
+end)
 
-test("DNA core and bubbles stay inside the jelly; face sits on the front", function()
-	local ax = CreatureAnim.axes(Slime.Body, 1)
+test("assets/BabySlime.obj matches the generator (for Studio import)", function()
+	local obj = require("./slime_obj")
+	assert(fs.readFile(obj.path) == obj.text(), "stale obj: run lune run tests/slime_obj.luau write")
+end)
+
+test("DNA core and bubbles stay inside the jelly; face sits flush on the front", function()
+	local B = Slime.Body
 	local D = Slime.Dna
 	local r = D.Radius + D.Ball / 2
 	for _, y in { -D.Height / 2 - D.Ball / 2, D.Height / 2 + D.Ball / 2 } do
 		for _, c in { { r, 0 }, { -r, 0 }, { 0, r }, { 0, -r } } do
-			assert(inside(ax, D.Center[1] + c[1], D.Center[2] + y, D.Center[3] + c[2], 0.03), "DNA inside")
+			assert(CreatureMesh.inside(B, 1, D.Center[1] + c[1], D.Center[2] + y, D.Center[3] + c[2], 0.03), "DNA inside")
 		end
 	end
+	local h = B.Top
+	assert(D.Center[2] > 0.35 * h and D.Center[2] < 0.55 * h, "DNA in the middle of the body")
 	for i, b in Slime.Bubbles do
-		assert(inside(ax, b[1], b[2], b[3], b[4] / 2 + 0.02), "bubble " .. i .. " inside")
+		assert(CreatureMesh.inside(B, 1, b[1], b[2], b[3], b[4] / 2 + 0.02), "bubble " .. i .. " inside")
 	end
 	local E = Slime.Eye
-	assert(CreatureAnim.frontZ(ax, E.X, E.Y) < -0.5, "eyes on the face")
+	assert(CreatureMesh.frontZ(B, 1, E.X, E.Y) < -0.5, "eyes on the face")
 	assert(E.X > E.Size[1] / 2, "eyes do not overlap each other")
-	assert(CreatureAnim.frontZ(ax, Slime.Brow.X, E.Y + E.Size[2] / 2 + Slime.Brow.Gap) < 0, "brows on the body")
+	assert(E.Size[3] / 2 - E.Embed <= 0.1, "eyes barely stand out of the body")
+	assert(Slime.Shine.Depth <= 0.03, "reflections are flat")
+	assert(CreatureMesh.frontZ(B, 1, Slime.Brow.X, E.Y + E.Size[2] / 2 + Slime.Brow.Gap) < 0, "brows on the body")
 	for _, forbidden in { "Mouth", "Nose", "Arm", "Leg", "Paw", "Limb" } do
 		assert(Slime[forbidden] == nil, "no " .. forbidden)
 	end

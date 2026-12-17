@@ -1,6 +1,6 @@
 --!strict
 -- Client-side animation of a slime model built by MutantVisuals (no server work, no physics).
--- Idle: breathing pulse, blinking, horn sway, slowly turning DNA. Jump: squash & stretch hop.
+-- Idle: breathing pulse, blinking, slowly turning DNA (and horn sway on the ellipsoid fallback body). Jump: squash & stretch hop.
 -- Emotions blend smoothly by moving eyes, irises and brows; the model is never rebuilt.
 -- All rigs share one RenderStepped loop; rigs far from the camera are skipped.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,7 +12,7 @@ local CreatureAnim = require(Shared.CreatureAnim)
 
 type Emotion = CreatureConfig.Emotion
 
-type Piece = { part: BasePart, mesh: SpecialMesh, rest: CFrame, size: Vector3 }
+type Piece = { part: BasePart, mesh: SpecialMesh?, rest: CFrame, size: Vector3 }
 
 export type Rig = {
 	model: Model,
@@ -28,6 +28,7 @@ type RigImpl = Rig & {
 	cfg: any,
 	k: number,
 	ax: CreatureAnim.Axes,
+	surf: CreatureAnim.Surface,
 	body: Piece,
 	followers: { Piece }, -- move with the squashed body, keep their shape (gloss, bubbles)
 	eyes: { [number]: { eye: Piece, iris: Piece, shines: { Piece }, arcs: { Piece }, brow: Piece } },
@@ -49,7 +50,7 @@ local active: { [RigImpl]: boolean } = {}
 local loop: RBXScriptConnection? = nil
 
 local function piece(p: BasePart, pivot: CFrame): Piece
-	return { part = p, mesh = p:FindFirstChildOfClass("SpecialMesh") :: SpecialMesh, rest = pivot:ToObjectSpace(p.CFrame), size = p.Size }
+	return { part = p, mesh = p:FindFirstChildOfClass("SpecialMesh"), rest = pivot:ToObjectSpace(p.CFrame), size = p.Size }
 end
 
 local function current(self: RigImpl, now: number): Emotion
@@ -70,7 +71,7 @@ local function update(self: RigImpl, now: number)
 			self.jumpStart = if self.jumpsLeft > 0 then now else nil
 		end
 	end
-	local ax, sink = self.ax, self.ax.Sink
+	local sink = self.ax.Sink
 	local base = self.pivot * CFrame.new(0, hop, 0)
 	local w = 1 / math.sqrt(squash)
 	local parts, cframes = self.parts, self.cframes
@@ -85,9 +86,14 @@ local function update(self: RigImpl, now: number)
 		return base * CFrame.new(x, y, z) * rest.Rotation
 	end
 
-	-- Body: stretch the ellipsoid, keep its bottom on the ground.
-	self.body.mesh.Scale = Vector3.new(w, squash, w)
-	put(self.body.part, base * CFrame.new(0, (ax.CY + sink) * squash - sink, 0))
+	-- Body: stretch it (mesh body: part size; ellipsoid body: mesh scale), bottom stays on the ground.
+	local bm = self.body.mesh
+	if bm then
+		bm.Scale = Vector3.new(w, squash, w)
+	else
+		self.body.part.Size = self.body.size * Vector3.new(w, squash, w)
+	end
+	put(self.body.part, follow(self.body.rest))
 	for _, f in self.followers do
 		put(f.part, follow(f.rest))
 	end
@@ -98,13 +104,14 @@ local function update(self: RigImpl, now: number)
 	local open = if closed then 1 else e.EyeOpen * CreatureAnim.blink(t, A.BlinkEvery, A.BlinkTime)
 	for side, f in self.eyes do
 		local eyeCf = follow(f.eye.rest)
-		f.eye.mesh.Scale = Vector3.new(1, math.max(open, 0.05), 1)
+		local eyeMesh, irisMesh = f.eye.mesh :: SpecialMesh, f.iris.mesh :: SpecialMesh
+		eyeMesh.Scale = Vector3.new(1, math.max(open, 0.05), 1)
 		f.eye.part.Transparency = if closed then 1 else 0
 		put(f.eye.part, eyeCf)
 		-- Iris: never taller than the (possibly squinting) white of the eye.
 		local relIris = f.eye.rest:ToObjectSpace(f.iris.rest)
 		local irisY = math.min(e.Pupil, open * f.eye.size.Y / f.iris.size.Y * 0.88)
-		f.iris.mesh.Scale = Vector3.new(e.Pupil, math.max(irisY, 0.05), 1)
+		irisMesh.Scale = Vector3.new(e.Pupil, math.max(irisY, 0.05), 1)
 		f.iris.part.Transparency = if closed then 1 else 0
 		local irisCf = eyeCf * CFrame.new(relIris.X, relIris.Y + e.LookY * self.k, relIris.Z) * relIris.Rotation
 		put(f.iris.part, irisCf)
@@ -119,9 +126,9 @@ local function update(self: RigImpl, now: number)
 		end
 		-- Brow: slides on the body surface and tilts; + angle lifts the inner end.
 		local r = f.brow.rest
-		local embed = r.Z - CreatureAnim.frontZ(ax, r.X, r.Y)
+		local embed = r.Z - self.surf.frontZ(r.X, r.Y)
 		local by = r.Y + e.BrowY * self.k
-		local browRest = CFrame.new(r.X, by, CreatureAnim.frontZ(ax, r.X, by) + embed) * r.Rotation * CFrame.Angles(0, 0, -side * math.rad(e.BrowAngle))
+		local browRest = CFrame.new(r.X, by, self.surf.frontZ(r.X, by) + embed) * r.Rotation * CFrame.Angles(0, 0, -side * math.rad(e.BrowAngle))
 		put(f.brow.part, follow(browRest))
 	end
 
@@ -171,6 +178,7 @@ function SlimeRig.new(model: Model): Rig
 		cfg = cfg,
 		k = k,
 		ax = CreatureAnim.axes(cfg.Body, k),
+		surf = CreatureAnim.surface(cfg, k, model:GetAttribute("BodyMode") == "Mesh"),
 		followers = {},
 		eyes = {},
 		horns = {},
