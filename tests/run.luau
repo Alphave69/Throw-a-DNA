@@ -1,0 +1,268 @@
+--!strict
+-- Config and formula tests. Run from the repo root: lune run tests/run.luau
+local Formulas = require("../src/shared/Formulas")
+local Roll = require("../src/shared/Roll")
+local Format = require("../src/shared/Format")
+local EconomyConfig = require("../src/shared/Config/EconomyConfig")
+local BiomeConfig = require("../src/shared/Config/BiomeConfig")
+local ZoneConfig = require("../src/shared/Config/ZoneConfig")
+local RarityConfig = require("../src/shared/Config/RarityConfig")
+local SizeConfig = require("../src/shared/Config/SizeConfig")
+local MutationConfig = require("../src/shared/Config/MutationConfig")
+local MutantConfig = require("../src/shared/Config/MutantConfig")
+local CapsuleConfig = require("../src/shared/Config/CapsuleConfig")
+local TrainingConfig = require("../src/shared/Config/TrainingConfig")
+
+local passed, failed = 0, 0
+local function test(name: string, fn: () -> ())
+	local results = { pcall(fn) }
+	local ok, err = results[1], results[2]
+	if ok then
+		passed += 1
+	else
+		failed += 1
+		print("FAIL " .. name .. ": " .. tostring(err))
+	end
+end
+local function near(a: number, b: number, eps: number, what: string)
+	assert(math.abs(a - b) <= eps, string.format("%s: expected %.6f, got %.6f", what, b, a))
+end
+
+-- Seeded rng (Luau's math.random is PCG) so sampling tests are reproducible.
+local function makeRng(seed: number): () -> number
+	math.randomseed(seed)
+	return math.random
+end
+
+test("22 biomes in the specified order", function()
+	assert(BiomeConfig.Count == 22, "biome count")
+	assert(BiomeConfig.List[1].Name == "Sprout Valley", "first")
+	assert(BiomeConfig.List[10].Name == "Abyssal Trench", "tenth")
+	assert(BiomeConfig.List[22].Name == "Omega Nexus", "last")
+end)
+
+test("66 zones, contiguous, level formula", function()
+	assert(ZoneConfig.Count == 66, "zone count")
+	for i, z in ZoneConfig.List do
+		assert(z.Index == i, "index")
+		assert(z.RequiredLevel == 1 + 16 * (i - 1), "required level " .. i)
+		assert(z.BiomeIndex == math.ceil(i / 3), "biome of zone " .. i)
+		if i > 1 then
+			assert(z.StartDistance == ZoneConfig.List[i - 1].EndDistance, "contiguous " .. i)
+		end
+	end
+end)
+
+test("16 rarities in the exact order", function()
+	local expected = {
+		"Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret", "Divine",
+		"Celestial", "Eternal", "Cosmic", "Supreme", "Sovereign", "Astral", "Godly", "Omega",
+	}
+	assert(#RarityConfig.List == 16, "count")
+	for i, id in expected do
+		assert(RarityConfig.List[i].Id == id, "rarity " .. i)
+		if i > 1 then
+			assert(RarityConfig.List[i].IncomeMultiplier > RarityConfig.List[i - 1].IncomeMultiplier, "increasing")
+		end
+	end
+end)
+
+local function checkTiers(list: { any }, name: string)
+	local sum = 0
+	for i, t in list do
+		assert(t.Chance > 0, name .. " chance > 0")
+		sum += t.Chance
+		if i > 1 then
+			assert(t.Chance < list[i - 1].Chance, name .. " chances decreasing at " .. t.Id)
+			assert(t.IncomeMultiplier > list[i - 1].IncomeMultiplier, name .. " multipliers increasing at " .. t.Id)
+		end
+	end
+	near(sum, 100, 1e-9, name .. " chance sum")
+end
+
+test("size chances sum to 100% and match spec", function()
+	checkTiers(SizeConfig.List, "size")
+	assert(#SizeConfig.List == 7, "7 sizes")
+	assert(SizeConfig.ById.Titanic.Chance == 0.01 and SizeConfig.ById.Titanic.IncomeMultiplier == 25, "titanic")
+end)
+
+test("mutation chances sum to 100% and match spec", function()
+	checkTiers(MutationConfig.List, "mutation")
+	assert(#MutationConfig.List == 6, "6 mutations")
+	assert(MutationConfig.ById.Quantum.Chance == 0.05 and MutationConfig.ById.Quantum.IncomeMultiplier == 30, "quantum")
+end)
+
+test("slot weights sum to 100%", function()
+	local sum = 0
+	for _, w in MutantConfig.SlotWeights do
+		sum += w
+	end
+	near(sum, 100, 1e-9, "slot sum")
+end)
+
+test("176 unique mutants, 8 per biome, valid rarities", function()
+	assert(#MutantConfig.List == 176, "count")
+	local seen = {}
+	for _, m in MutantConfig.List do
+		assert(not seen[m.Id], "duplicate id " .. m.Id)
+		seen[m.Id] = true
+		assert(RarityConfig.List[m.RarityIndex] ~= nil, "rarity of " .. m.Id)
+		assert(m.BaseIncome > 0, "income of " .. m.Id)
+	end
+	for b = 1, 22 do
+		assert(#MutantConfig.ByBiome[b] == 8, "8 in biome " .. b)
+	end
+	assert(MutantConfig.ByBiome[1][1].RarityIndex == 1, "first is Common")
+	assert(MutantConfig.ByBiome[22][8].RarityIndex == 16, "last is Omega")
+end)
+
+test("biome base income formula", function()
+	near(Formulas.biomeBaseIncome(1), 5, 1e-9, "biome 1")
+	near(Formulas.biomeBaseIncome(3), 5 * 2.2 ^ 2, 1e-9, "biome 3")
+end)
+
+test("income = base * size * mutation", function()
+	local m = MutantConfig.ByBiome[2][3]
+	near(Roll.income(m.Id, "Huge", "Ruby"), m.BaseIncome * 2.5 * 4, 1e-6, "income")
+end)
+
+test("strength required formula", function()
+	assert(Formulas.strengthRequired(1) == 10, "level 1")
+	assert(Formulas.strengthRequired(16) == math.ceil(10 * 16 ^ 1.25), "level 16")
+end)
+
+test("level-ups spend strength exactly", function()
+	local level, left = Formulas.applyLevelUps(1, 10 + Formulas.strengthRequired(2) + 3)
+	assert(level == 3 and left == 3, "got " .. level .. "/" .. left)
+	level, left = Formulas.applyLevelUps(5, 0)
+	assert(level == 5 and left == 0, "no strength, no level")
+end)
+
+test("strength cannot bypass level gating", function()
+	-- Range depends on Level only; huge leftover strength changes nothing.
+	assert(Formulas.maxZoneForLevel(1) == 1, "level 1")
+	assert(Formulas.maxZoneForLevel(16) == 1, "level 16")
+	assert(Formulas.maxZoneForLevel(17) == 2, "level 17")
+	assert(Formulas.maxZoneForLevel(10 ^ 9) == 66, "cap at 66")
+	for z = 1, 66 do
+		assert(Formulas.maxZoneForLevel(Formulas.zoneRequiredLevel(z)) == z, "unlock zone " .. z)
+		if z > 1 then
+			assert(Formulas.maxZoneForLevel(Formulas.zoneRequiredLevel(z) - 1) == z - 1, "locked zone " .. z)
+		end
+	end
+	local level = Formulas.applyLevelUps(1, 10 ^ 300)
+	assert(level == TrainingConfig.MaxLevel, "level-up loop is bounded")
+end)
+
+test("timing: slider, accuracy, luck 1.0-2.0", function()
+	near(Formulas.sliderPosition(0), 0, 1e-9, "start")
+	near(Formulas.sliderPosition(0.3), 0.5, 1e-9, "quarter period = centre")
+	near(Formulas.accuracy(0.5), 1, 1e-9, "centre accuracy")
+	near(Formulas.timingLuck(0), 1, 1e-9, "min luck")
+	near(Formulas.timingLuck(1), 2, 1e-9, "max luck")
+end)
+
+test("zone at distance matches zone bounds", function()
+	for _, z in ZoneConfig.List do
+		assert(Formulas.zoneAtDistance(z.StartDistance + 1) == z.Index, "zone " .. z.Index)
+	end
+end)
+
+test("capsules: prices and luck increase", function()
+	for i, c in CapsuleConfig.List do
+		if i > 1 then
+			assert(c.Price > CapsuleConfig.List[i - 1].Price, "price " .. c.Id)
+			assert(c.LuckMultiplier > CapsuleConfig.List[i - 1].LuckMultiplier, "luck " .. c.Id)
+		end
+	end
+	assert(CapsuleConfig.ById[CapsuleConfig.Default].Price == 0, "default capsule is free")
+end)
+
+test("luck never lowers rare weights", function()
+	local base = { 85, 10, 3.5, 1, 0.4, 0.09, 0.01 }
+	local w = Formulas.luckWeights(base, 3)
+	assert(w[1] == base[1], "common unchanged")
+	near(w[7], 0.03, 1e-12, "rarest x luck")
+	for i = 2, 7 do
+		assert(w[i] > base[i], "boosted " .. i)
+	end
+end)
+
+local function sample(chances: { number }, luck: number, n: number, seed: number): { number }
+	local rng = makeRng(seed)
+	local counts = table.create(#chances, 0)
+	for _ = 1, n do
+		local i = Formulas.weightedPick(chances, luck, rng)
+		counts[i] += 1
+	end
+	return counts
+end
+
+test("sampling matches size chances (luck 1)", function()
+	local chances = {}
+	for i, s in SizeConfig.List do
+		chances[i] = s.Chance
+	end
+	local n = 400000
+	local counts = sample(chances, 1, n, 42)
+	for i, c in chances do
+		local p = c / 100
+		local sigma = math.sqrt(p * (1 - p) / n)
+		near(counts[i] / n, p, 5 * sigma + 1e-6, "size " .. SizeConfig.List[i].Id)
+	end
+end)
+
+test("sampling matches mutation chances (luck 1)", function()
+	local chances = {}
+	for i, m in MutationConfig.List do
+		chances[i] = m.Chance
+	end
+	local n = 400000
+	local counts = sample(chances, 1, n, 7)
+	for i, c in chances do
+		local p = c / 100
+		local sigma = math.sqrt(p * (1 - p) / n)
+		near(counts[i] / n, p, 5 * sigma + 1e-6, "mutation " .. MutationConfig.List[i].Id)
+	end
+end)
+
+test("sampling with luck shifts towards rarer tiers", function()
+	local n = 200000
+	local plain = sample(MutantConfig.SlotWeights, 1, n, 3)
+	local lucky = sample(MutantConfig.SlotWeights, 4, n, 3)
+	assert(lucky[8] > plain[8] * 2, "rarest slot more common with luck")
+	assert(lucky[1] < plain[1], "commonest slot less common with luck")
+end)
+
+test("roll returns valid ids in the zone's biome", function()
+	local rng = makeRng(99)
+	for zone = 1, 66 do
+		local r = Roll.mutant(zone, 2, rng)
+		local def = MutantConfig.ById[r.MutantId]
+		assert(def and def.BiomeIndex == ZoneConfig.List[zone].BiomeIndex, "biome of roll in zone " .. zone)
+		assert(SizeConfig.ById[r.Size] and MutationConfig.ById[r.Mutation], "tiers")
+	end
+end)
+
+test("only the best PlotCapacity mutants earn", function()
+	local inv = {}
+	local m = MutantConfig.ByBiome[1][1]
+	for i = 1, EconomyConfig.PlotCapacity + 5 do
+		inv[i] = { Uid = i, MutantId = m.Id, Size = "Normal", Mutation = "Normal" }
+	end
+	inv[1].Mutation = "Golden"
+	near(Roll.incomePerSecond(inv), m.BaseIncome * (EconomyConfig.PlotCapacity + 1), 1e-6, "capacity")
+	assert(Roll.income("NoSuchMutant", "Normal", "Normal") == 0, "unknown id earns 0")
+end)
+
+test("number abbreviation", function()
+	assert(Format.abbreviate(999) == "999", Format.abbreviate(999))
+	assert(Format.abbreviate(1234) == "1.23K", Format.abbreviate(1234))
+	assert(Format.abbreviate(5e6) == "5.00M", Format.abbreviate(5e6))
+	assert(Format.abbreviate(123456789) == "123M", Format.abbreviate(123456789))
+end)
+
+print(string.format("%d passed, %d failed", passed, failed))
+if failed > 0 then
+	error("tests failed")
+end
