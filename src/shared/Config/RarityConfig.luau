@@ -1,6 +1,6 @@
 --!strict
 -- Rarity tiers, strictly in this order. IncomeMultiplier = Growth^(Index-1).
-local Types = require("../Types")
+local Types = require(script.Parent.Parent.Types)
 
 local GROWTH = 1.6
 

@@ -2,9 +2,9 @@
 -- Builds a big cartoon placeholder model for a mutant. One builder per archetype;
 -- size = Model:ScaleTo, mutation = colour/material. No per-combination models.
 -- Roblox-only (uses Instances), so it is not covered by the Lune tests.
-local MutantConfig = require("./Config/MutantConfig")
-local SizeConfig = require("./Config/SizeConfig")
-local MutationConfig = require("./Config/MutationConfig")
+local MutantConfig = require(script.Parent.Config.MutantConfig)
+local SizeConfig = require(script.Parent.Config.SizeConfig)
+local MutationConfig = require(script.Parent.Config.MutationConfig)
 
 local BASE_HEIGHT = 7 -- studs at Normal size, taller than a default character
 local BLACK = Color3.new(0, 0, 0)

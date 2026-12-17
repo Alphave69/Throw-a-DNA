@@ -2,10 +2,10 @@
 -- 8 base mutants per biome (176 total). Names are placeholders: "<Biome short name> <Archetype>".
 -- Slot s in biome b has rarity index s + round((b-1) * 8 / 21): biome 1 spans
 -- Common..Divine, biome 22 spans Celestial..Omega.
-local Types = require("../Types")
-local Formulas = require("../Formulas")
-local BiomeConfig = require("./BiomeConfig")
-local RarityConfig = require("./RarityConfig")
+local Types = require(script.Parent.Parent.Types)
+local Formulas = require(script.Parent.Parent.Formulas)
+local BiomeConfig = require(script.Parent.BiomeConfig)
+local RarityConfig = require(script.Parent.RarityConfig)
 
 local ARCHETYPES = { "Blob", "Hopper", "Crawler", "Flapper", "Stomper", "Spiker", "Serpent", "Titan" }
 -- Relative chance of each slot inside a biome (percent, sums to 100), before luck.

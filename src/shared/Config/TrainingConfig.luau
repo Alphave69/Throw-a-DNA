@@ -1,7 +1,7 @@
 --!strict
 -- Training equipment and the level curve.
 -- StrengthRequired(Level) = ceil(LevelCostBase * Level^LevelCostExponent), spent on level-up.
-local Types = require("../Types")
+local Types = require(script.Parent.Parent.Types)
 
 local list: { Types.Equipment } = {
 	{ Id = "Dumbbell", DisplayName = "Giant Dumbbell", StrengthPerRep = 5, Cooldown = 0.35, Price = 0, Color = "#FF4F6D" },

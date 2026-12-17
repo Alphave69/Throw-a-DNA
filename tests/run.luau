@@ -1,17 +1,20 @@
 --!strict
 -- Config and formula tests. Run from the repo root: lune run tests/run.luau
-local Formulas = require("../src/shared/Formulas")
-local Roll = require("../src/shared/Roll")
-local Format = require("../src/shared/Format")
-local EconomyConfig = require("../src/shared/Config/EconomyConfig")
-local BiomeConfig = require("../src/shared/Config/BiomeConfig")
-local ZoneConfig = require("../src/shared/Config/ZoneConfig")
-local RarityConfig = require("../src/shared/Config/RarityConfig")
-local SizeConfig = require("../src/shared/Config/SizeConfig")
-local MutationConfig = require("../src/shared/Config/MutationConfig")
-local MutantConfig = require("../src/shared/Config/MutantConfig")
-local CapsuleConfig = require("../src/shared/Config/CapsuleConfig")
-local TrainingConfig = require("../src/shared/Config/TrainingConfig")
+local fs = require("@lune/fs")
+local Shim = require("./shim")
+local Shared = Shim.root("src/shared")
+local Formulas = Shim.require(Shared.Formulas)
+local Roll = Shim.require(Shared.Roll)
+local Format = Shim.require(Shared.Format)
+local EconomyConfig = Shim.require(Shared.Config.EconomyConfig)
+local BiomeConfig = Shim.require(Shared.Config.BiomeConfig)
+local ZoneConfig = Shim.require(Shared.Config.ZoneConfig)
+local RarityConfig = Shim.require(Shared.Config.RarityConfig)
+local SizeConfig = Shim.require(Shared.Config.SizeConfig)
+local MutationConfig = Shim.require(Shared.Config.MutationConfig)
+local MutantConfig = Shim.require(Shared.Config.MutantConfig)
+local CapsuleConfig = Shim.require(Shared.Config.CapsuleConfig)
+local TrainingConfig = Shim.require(Shared.Config.TrainingConfig)
 
 local passed, failed = 0, 0
 local function test(name: string, fn: () -> ())
@@ -260,6 +263,20 @@ test("number abbreviation", function()
 	assert(Format.abbreviate(1234) == "1.23K", Format.abbreviate(1234))
 	assert(Format.abbreviate(5e6) == "5.00M", Format.abbreviate(5e6))
 	assert(Format.abbreviate(123456789) == "123M", Format.abbreviate(123456789))
+end)
+
+test("src uses only Roblox instance requires (no require-by-string)", function()
+	local function scan(dir: string)
+		for _, name in fs.readDir(dir) do
+			local path = dir .. "/" .. name
+			if fs.isDir(path) then
+				scan(path)
+			elseif string.find(fs.readFile(path), 'require%(%s*"') then
+				error(path .. " uses a string require")
+			end
+		end
+	end
+	scan("src")
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))

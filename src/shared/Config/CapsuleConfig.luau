@@ -1,6 +1,6 @@
 --!strict
 -- DNA capsules: permanent upgrades, one equipped at a time.
-local Types = require("../Types")
+local Types = require(script.Parent.Parent.Types)
 
 local list: { Types.Capsule } = {
 	{ Id = "Basic", DisplayName = "Basic Capsule", Price = 0, LuckMultiplier = 1, Color = "#9BE15D" },

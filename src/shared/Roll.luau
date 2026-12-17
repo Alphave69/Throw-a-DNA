@@ -1,12 +1,12 @@
 --!strict
 -- Rolls a mutant (species, size, mutation) for a zone. Pure; rng injected.
-local Types = require("./Types")
-local Formulas = require("./Formulas")
-local ZoneConfig = require("./Config/ZoneConfig")
-local EconomyConfig = require("./Config/EconomyConfig")
-local MutantConfig = require("./Config/MutantConfig")
-local SizeConfig = require("./Config/SizeConfig")
-local MutationConfig = require("./Config/MutationConfig")
+local Types = require(script.Parent.Types)
+local Formulas = require(script.Parent.Formulas)
+local ZoneConfig = require(script.Parent.Config.ZoneConfig)
+local EconomyConfig = require(script.Parent.Config.EconomyConfig)
+local MutantConfig = require(script.Parent.Config.MutantConfig)
+local SizeConfig = require(script.Parent.Config.SizeConfig)
+local MutationConfig = require(script.Parent.Config.MutationConfig)
 
 local sizeChances: { number } = {}
 for i, s in SizeConfig.List do

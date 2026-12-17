@@ -1,6 +1,6 @@
 --!strict
 -- 22 sequential biomes along the throw direction.
-local Types = require("../Types")
+local Types = require(script.Parent.Parent.Types)
 
 -- { Name, ShortName, GroundColor, AccentColor, Material }
 local defs: { { string } } = {

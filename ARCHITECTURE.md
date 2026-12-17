@@ -23,14 +23,15 @@ src/client/   -> StarterPlayer.StarterPlayerScripts.Client
   Main.client.luau           Init() всех контроллеров, затем Start()
   Controllers/               UI, Effects, Camera, Reveal, Training, Throw
 tests/run.luau               тесты конфигов и формул (Lune)
+tests/shim.luau              эмуляция `script`/`require(script.Parent.X)` для Lune
 ```
 
 ## Решения (обратимые, задокументированы)
 
 | Решение | Почему | Как откатить |
 |---|---|---|
-| Внутри `Shared` модули подключаются через require-by-string (`require("./Config/X")`) | одинаковые пути работают в Roblox и в Lune → тесты без моков | заменить на `require(script.Parent.X)` и добавить шим в тестах |
-| Server/Client подключают Shared через инстансы (`ReplicatedStorage.Shared.X`) | классический надёжный путь | — |
+| Везде только инстанс-require (`require(script.Parent.X)`), без require-by-string | работает во всех версиях Roblox Studio; поддержка строковых путей в Studio не проверена | — |
+| Lune-тесты грузят Shared через `tests/shim.luau` (дерево папок как фейковые Instance, `script` подставляется в окружение) | тесты не требуют Studio и не меняют исходники | — |
 | Мир строится кодом при старте (WorldBuilder), а не `.rbxm` | всё в git, размеры из конфигов | заменить на модели из Studio, оставив имена `Plot1..6`, `ThrowPad`, `TrainPrompt` |
 | `Workspace.StreamingEnabled = false` | клиент рисует приземление в дальних зонах; деталей ~1.5k | включить вместе с `RequestStreamAroundAsync` перед полётом |
 | Цвета в конфигах — hex-строки | конфиги без Roblox-типов → тестируются в Lune | — |

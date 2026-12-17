@@ -1,6 +1,6 @@
 --!strict
 -- Size tiers. Chance in percent, must sum to 100. Order = common -> rare.
-local Types = require("../Types")
+local Types = require(script.Parent.Parent.Types)
 
 local list: { Types.SizeTier } = {
 	{ Id = "Normal", Chance = 85, IncomeMultiplier = 1, Scale = 1 },

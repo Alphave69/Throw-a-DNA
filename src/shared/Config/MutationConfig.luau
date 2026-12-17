@@ -1,7 +1,7 @@
 --!strict
 -- Genetic variants. Chance in percent, must sum to 100. Order = common -> rare.
 -- Visuals are recolours/materials of the base model, never separate models.
-local Types = require("../Types")
+local Types = require(script.Parent.Parent.Types)
 
 local list: { Types.MutationTier } = {
 	{ Id = "Normal", Chance = 85, IncomeMultiplier = 1, Color = nil, Material = "SmoothPlastic" },

@@ -77,9 +77,7 @@ function UIController.button(parent: Instance, text: string, size: UDim2, pos: U
 	border.Thickness = 4
 	border.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	border.Parent = b
-	local textStroke = Instance.new("UIStroke")
-	textStroke.Thickness = 2.5
-	textStroke.Parent = b
+	b.TextStrokeTransparency = 0 -- one UIStroke per object (the border); text outline via built-in stroke
 	b.Activated:Connect(onClick)
 	b.Parent = parent
 	return b

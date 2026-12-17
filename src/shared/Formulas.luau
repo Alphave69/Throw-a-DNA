@@ -1,10 +1,10 @@
 --!strict
 -- Pure game math. No Roblox APIs: tested with Lune (tests/run.luau).
 -- Randomness is injected as rng(): number in [0, 1).
-local EconomyConfig = require("./Config/EconomyConfig")
-local TrainingConfig = require("./Config/TrainingConfig")
-local ZoneConfig = require("./Config/ZoneConfig")
-local ThrowConfig = require("./Config/ThrowConfig")
+local EconomyConfig = require(script.Parent.Config.EconomyConfig)
+local TrainingConfig = require(script.Parent.Config.TrainingConfig)
+local ZoneConfig = require(script.Parent.Config.ZoneConfig)
+local ThrowConfig = require(script.Parent.Config.ThrowConfig)
 
 local Formulas = {}
 

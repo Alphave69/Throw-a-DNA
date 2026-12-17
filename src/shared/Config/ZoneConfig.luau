@@ -1,7 +1,7 @@
 --!strict
 -- 3 zones per biome, 66 total. RequiredLevel = 1 + LevelStep * (ZoneIndex - 1).
-local Types = require("../Types")
-local BiomeConfig = require("./BiomeConfig")
+local Types = require(script.Parent.Parent.Types)
+local BiomeConfig = require(script.Parent.BiomeConfig)
 
 local ZONES_PER_BIOME = 3
 local ZONE_LENGTH = 150 -- studs along the throw direction

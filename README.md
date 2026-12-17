@@ -10,22 +10,82 @@
 |---|---|---|
 | [Rojo](https://rojo.space) | 7.4.4 | синхронизация файлов ↔ Studio, сборка `.rbxl` |
 | [Lune](https://lune-org.github.io/docs) | 0.8.9 | запуск тестов конфигов вне Studio |
-| [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp) | 1.50.0 | строгая проверка типов (старые версии не понимают require-by-string) |
+| [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp) | 1.50.0 | строгая проверка типов |
 | selene | 0.27.1 | линтер (нужен доступ к Roblox API dump) |
 
 Версии закреплены в `rokit.toml` (`rokit install`).
 
-## Запуск
+## Локальный запуск (Windows / macOS)
+
+Все команды выполняются в корне репозитория.
+
+**1. Один раз: установить Rokit** (менеджер версий инструментов).
+
+Windows (PowerShell):
+
+```powershell
+Invoke-RestMethod https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.ps1 | Invoke-Expression
+```
+
+macOS / Linux:
+
+```bash
+curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+```
+
+Перезапустить терминал.
+
+**2. Получить ветку и установить инструменты** (Rojo, Lune и др. из `rokit.toml`; Rokit спросит подтверждение доверия — ответить «да»):
+
+```bash
+git clone https://github.com/Alphave69/Throw-a-DNA.git
+```
+
+```bash
+cd Throw-a-DNA
+```
+
+```bash
+git checkout claude/gallant-bell-mzfp0m
+```
+
+```bash
+rokit install
+```
+
+**3. Один раз: установить плагин Rojo в Studio** (Studio должна быть закрыта; либо поставить плагин «Rojo» из Creator Store):
+
+```bash
+rojo plugin install
+```
+
+**4. Проверки перед Studio:**
+
+```bash
+lune run tests/run.luau
+```
+
+Ожидается: `23 passed, 0 failed`.
+
+**5. Собрать место и открыть его в Studio.** Открывать именно собранный файл, а не шаблон Baseplate: в шаблоне свои Baseplate и SpawnLocation, они будут мешать миру игры.
+
+```bash
+rojo build default.project.json -o ThrowDNA.rbxl
+```
+
+Открыть `ThrowDNA.rbxl` в Studio (File → Open from File).
+
+**6. Живая синхронизация кода** (по желанию, чтобы правки файлов сразу попадали в Studio):
 
 ```bash
 rojo serve
 ```
 
-Затем в Studio: плагин Rojo → Connect → Play. Либо собрать файл места:
+В Studio: вкладка Plugins → Rojo → Connect (адрес по умолчанию `localhost:34872`). После подключения нажать Play (F5).
 
-```bash
-rojo build default.project.json -o ThrowDNA.rbxl
-```
+**7. Тест нескольких игроков:** Test → Clients and Servers → 2 Players → Start.
+
+**Сохранения:** неопубликованное место не имеет доступа к DataStore — сервер пишет в Output предупреждение `[PlayerData] DataStores unavailable in Studio` и работает в памяти (ничего не сохраняется). Чтобы проверить сохранения: опубликовать место в **приватный** тестовый опыт, затем Game Settings → Security → Enable Studio Access to API Services.
 
 ## Тесты и проверки
 
@@ -38,10 +98,10 @@ rojo sourcemap default.project.json -o sourcemap.json
 ```
 
 ```bash
-luau-lsp analyze --definitions=globalTypes.None.d.luau --sourcemap=sourcemap.json --platform=roblox src tests
+luau-lsp analyze --definitions=globalTypes.None.d.luau --sourcemap=sourcemap.json --platform=roblox src
 ```
 
-`globalTypes.None.d.luau` берётся из репозитория luau-lsp (папка `scripts/`) той же версии, что и бинарник.
+`globalTypes.None.d.luau` берётся из репозитория luau-lsp (папка `scripts/`) той же версии, что и бинарник. Тесты (`tests/`) — это Lune-скрипты: они проверяются запуском, а не Roblox-проверкой типов.
 
 ## Документация
 
