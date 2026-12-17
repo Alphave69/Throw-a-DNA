@@ -38,7 +38,7 @@ return {
 	-- Pens (open fenced labs). Row in the middle of the plateau, free space behind and beside it.
 	Plot = {
 		Count = 6,
-		Width = 32, -- room for roaming mutants (Titanic ~4.5x a Normal one)
+		Width = 32, -- a Titanic (x12) Baby Slime is ~28 wide: it fills most of the pen
 		Depth = 40,
 		Gap = 5,
 		BackZ = 20, -- pens span z = BackZ..BackZ + Depth
@@ -94,18 +94,18 @@ return {
 	Seller = { X = -106, Z = 86, Scale = 0.45 },
 
 	Palette = {
-		GrassA = "#3CC424",
-		GrassB = "#4BD430",
-		GrassC = "#2FB21C",
-		LabGrassA = "#66D93A",
-		LabGrassB = "#78E44A",
+		GrassA = "#55BE3C",
+		GrassB = "#62C848",
+		GrassC = "#47AC34",
+		LabGrassA = "#74CC4C",
+		LabGrassB = "#84D55C",
 		Dirt = "#B0683A",
 		DirtDark = "#7A4B27",
 		Wood = "#D48C45",
 		WoodDark = "#8E5A2E",
 		Trunk = "#8A5A2B",
-		Leaves = "#35BF35",
-		LeavesLight = "#5EE04A",
+		Leaves = "#40B23F",
+		LeavesLight = "#6CD256",
 		OrangeA = "#FF9A2E",
 		OrangeB = "#FFAE4D",
 		OrangeGlow = "#FFD27A",

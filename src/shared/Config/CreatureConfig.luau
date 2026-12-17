@@ -58,10 +58,10 @@ local BabySlime = {
 	Brow = { X = 0.45, Gap = 0.08, Size = { 0.44, 0.12, 0.14 }, Embed = 0.035 },
 	-- DNA helix in the middle of the body, wrapped in a soft glow.
 	Dna = { Center = { 0, 0.88, -0.3 }, Height = 0.56, Radius = 0.17, Levels = 4, Ball = 0.13, Rung = 0.06 },
-	CoreGlow = { Size = { 0.85, 1.0, 0.85 }, Transparency = 0.72 },
+	CoreGlow = { Size = { 0.85, 1.0, 0.85 }, Transparency = 0.82 },
 	-- x, y, z, diameter
 	Bubbles = { { -0.7, 0.45, -0.4, 0.14 }, { 0.75, 0.6, 0.05, 0.11 }, { -0.35, 1.35, 0.45, 0.1 }, { 0.45, 0.4, 0.55, 0.13 }, { -0.55, 0.9, 0.2, 0.08 }, { 0.3, 1.55, -0.2, 0.07 } },
-	Light = { Brightness = 0.9, Range = 7 }, -- one soft PointLight, no shadows
+	Light = { Brightness = 0.35, Range = 5, MaxRange = 8 }, -- one soft PointLight, no shadows; range capped at any size
 	Colors = {
 		Body = "#7FD82A",
 		Glow = "#C4FF5A",
@@ -93,5 +93,5 @@ return {
 	-- Mutant id -> model. Ids are save data: never rename them.
 	ByMutantId = { SproutValley_Blob = "BabySlime" } :: { [string]: string },
 	-- Studio-only preview stand (client side, not replicated, not in live servers).
-	Preview = { Enabled = true, Position = { 20, 0, 86 }, Model = "BabySlime" },
+	Preview = { Enabled = true, Position = { 18.5, 0.4, 40 }, Model = "BabySlime" },
 }

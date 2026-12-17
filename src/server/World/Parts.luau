@@ -26,7 +26,7 @@ function Parts.part(parent: Instance, name: string, size: Vector3, cf: CFrame, c
 	p.Size = size
 	p.CFrame = cf
 	p.Color = color
-	p.Material = material or Enum.Material.SmoothPlastic
+	p.Material = material or Enum.Material.Plastic -- matte: SmoothPlastic reads as glossy toy plastic
 	p.Shape = shape or Enum.PartType.Block
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth

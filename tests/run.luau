@@ -366,6 +366,9 @@ test("sunny lighting with shadows, studless grass, pebbles fit the walls", funct
 	assert(light.ColorCorrection["$properties"].Saturation <= 0.1, "saturated, not acid")
 	assert(light.Atmosphere["$properties"].Haze <= 0.4, "no heavy haze")
 	assert(light.Bloom["$properties"].Threshold >= 1.5, "bloom only on neon")
+	assert(light.ColorCorrection["$properties"].Contrast <= 0.02, "soft contrast")
+	assert(p.EnvironmentSpecularScale <= 0.15, "no glossy plastic")
+	assert(light.Bloom["$properties"].Intensity <= 0.2, "no overexposed bloom")
 	assert(WorldConfig.UseStuds == false, "no round studs on grass")
 	assert(WorldConfig.Hub.PixelTile <= 4, "small grass pixels")
 	local pb = WorldConfig.Walls.Pebbles
@@ -394,6 +397,30 @@ test("Baby Slime is 35-45% of an R15 character, top above the knees", function()
 	assert(Slime.Body.Top > 1.5, "body top above the knees")
 	-- size tiers scale everything evenly
 	near(CreatureAnim.height(Slime, 2), 2 * h, 1e-6, "scales linearly")
+end)
+
+test("size tiers grow clearly; Titanic Baby Slime fills most of a pen; glow capped", function()
+	local list = SizeConfig.List
+	assert(list[1].Scale == 1, "Normal keeps the approved size")
+	for i = 2, #list do
+		assert(list[i].Scale >= list[i - 1].Scale * 1.3, "clear step to " .. list[i].Id)
+	end
+	local mesh = CreatureMesh.build(Slime.Body, 1)
+	local k = SizeConfig.ById.Titanic.Scale
+	local plot = WorldConfig.Plot
+	local width, depth = (mesh.Max[1] - mesh.Min[1]) * k, (mesh.Max[3] - mesh.Min[3]) * k
+	assert(width >= 0.75 * plot.Width and width <= plot.Width - 2, "Titanic width " .. width)
+	assert(depth <= plot.Depth - 2, "Titanic depth " .. depth)
+	local L = Slime.Light
+	assert(math.min(L.Range * k, L.MaxRange) <= 10 and L.Brightness <= 0.5, "light never floods the floor")
+	assert(Slime.CoreGlow.Transparency >= 0.8, "soft inner glow")
+	local P = CreatureConfig.Preview.Position
+	local inPen = false
+	for i = 1, plot.Count do
+		local cx = -(plot.Count * plot.Width + (plot.Count - 1) * plot.Gap) / 2 + plot.Width / 2 + (i - 1) * (plot.Width + plot.Gap)
+		inPen = inPen or (math.abs(P[1] - cx) < 0.01 and P[3] > plot.BackZ and P[3] < plot.BackZ + plot.Depth)
+	end
+	assert(inPen, "preview stand in the middle of a pen (Titanic vs plot)")
 end)
 
 test("Baby Slime body mesh: closed, outward, light, drop-shaped with grown-in horns", function()

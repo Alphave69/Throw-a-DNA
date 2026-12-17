@@ -49,20 +49,20 @@
       "$properties": {
         "Technology": "Future",
         "GlobalShadows": true,
-        "ShadowSoftness": 0.35,
+        "ShadowSoftness": 0.5,
         "ClockTime": 15.2,
         "GeographicLatitude": 35,
-        "Brightness": 2.6,
+        "Brightness": 2.3,
         "ExposureCompensation": 0,
         "Ambient": [
-          0.27,
-          0.28,
-          0.33
+          0.32,
+          0.32,
+          0.36
         ],
         "OutdoorAmbient": [
-          0.42,
-          0.43,
-          0.5
+          0.47,
+          0.47,
+          0.52
         ],
         "ColorShift_Top": [
           1.0,
@@ -75,7 +75,7 @@
           0
         ],
         "EnvironmentDiffuseScale": 1,
-        "EnvironmentSpecularScale": 0.35
+        "EnvironmentSpecularScale": 0.08
       },
       "Atmosphere": {
         "$className": "Atmosphere",
@@ -99,22 +99,22 @@
       "ColorCorrection": {
         "$className": "ColorCorrectionEffect",
         "$properties": {
-          "Saturation": 0.06,
-          "Contrast": 0.08,
-          "Brightness": 0,
+          "Saturation": 0.02,
+          "Contrast": -0.03,
+          "Brightness": 0.02,
           "TintColor": [
             1.0,
             0.98,
-            0.94
+            0.95
           ]
         }
       },
       "Bloom": {
         "$className": "BloomEffect",
         "$properties": {
-          "Intensity": 0.25,
-          "Size": 20,
-          "Threshold": 1.9
+          "Intensity": 0.12,
+          "Size": 16,
+          "Threshold": 2.2
         }
       },
       "SunRays": {

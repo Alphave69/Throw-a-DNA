@@ -158,7 +158,7 @@ local function step()
 		if not rig.model.Parent then
 			continue
 		end
-		if camera and (camera.CFrame.Position - rig.pivot.Position).Magnitude > (cull :: number) then
+		if camera and (camera.CFrame.Position - rig.pivot.Position).Magnitude > (cull :: number) * math.max(1, rig.k) then -- k times bigger: looks the same from k times further
 			continue
 		end
 		update(rig, now)

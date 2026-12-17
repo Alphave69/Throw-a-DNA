@@ -304,7 +304,7 @@ local function buildSlime(key: string, m: any, name: string, k: number, bodyColo
 		local light = Instance.new("PointLight")
 		light.Color = glow
 		light.Brightness = m.Light.Brightness
-		light.Range = m.Light.Range * k
+		light.Range = math.min(m.Light.Range * k, m.Light.MaxRange) -- a Titanic must not flood the floor
 		light.Shadows = false
 		light.Parent = halo
 	end
@@ -357,6 +357,8 @@ function MutantVisuals.build(mutantId: string, sizeId: string, mutationId: strin
 		p.Material = partMaterial
 		p.Anchored = true
 		p.CanCollide = false
+		p.CanQuery = false -- giant sizes must not catch the camera or clicks
+		p.CanTouch = false
 		p.CastShadow = true
 		p.TopSurface = Enum.SurfaceType.Smooth
 		p.BottomSurface = Enum.SurfaceType.Smooth

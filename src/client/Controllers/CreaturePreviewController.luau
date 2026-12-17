@@ -157,8 +157,10 @@ function CreaturePreviewController.Start()
 	end)
 	button(panel, "Встать рядом", 35, function()
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if root then
-			local stand = spot * CFrame.new(4, 3, -1)
+		local m = model
+		if root and m then
+			-- beside the slime at any size (it is about as wide as it is tall)
+			local stand = spot * CFrame.new((m:GetAttribute("Height") :: number) * 0.55 + 3, 3, -1)
 			root.CFrame = CFrame.lookAt(stand.Position, Vector3.new(spot.X, stand.Y, spot.Z))
 		end
 	end)
