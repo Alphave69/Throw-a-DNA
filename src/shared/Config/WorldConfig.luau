@@ -14,9 +14,9 @@ return {
 	Hub = {
 		Width = 280,
 		Depth = 104,
-		PixelTile = 6, -- soft grass "pixels"
-		PixelFill = 0.3, -- share of pixels that get a shade
-		PixelShade = 0.06, -- how far a pixel shade is from the base green (low = calm)
+		PixelTile = 3, -- small grass "pixels" (flat squares, no studs)
+		PixelFill = 0.35, -- share of pixels that get a shade
+		PixelShade = 0.1, -- how far a pixel shade is from the base green
 	},
 
 	-- Perimeter terrain of the plateau: low grass ledge in front of a dirt wall with a grass cap.
@@ -27,8 +27,10 @@ return {
 		LedgeWidth = 6,
 		CapHeight = 2,
 		LipScale = 1.2, -- rounded grass lip along exposed cap edges (x CapHeight)
-		DirtBand = 5, -- height of the soft dirt strata
-		DirtBandShade = 0.08,
+		DirtBand = 5, -- height of the dirt strata
+		DirtBandShade = 0.2, -- every other stratum is this much darker (cartoon contrast)
+		-- Flat round pebbles on the plateau's inner wall faces (cartoon dirt texture).
+		Pebbles = { PerArea = 1 / 22, Diameter = { 0.8, 1.7 }, Proud = 0.2, Dark = 0.32, Light = 0.22 },
 		TreeScale = { 0.45, 0.6 },
 		TreeSpacing = 28,
 	},
@@ -46,7 +48,7 @@ return {
 		FencePostSpacing = 4,
 		FencePost = 0.6,
 		FenceRail = 0.35,
-		PixelTile = 6,
+		PixelTile = 3,
 		-- Personal pull-up bar and DNA shop stand OUTSIDE the pen, in front of the entrance.
 		Bar = { OffsetX = 12.5, OffsetZ = 7, Height = 8, Width = 5 }, -- bar is jump-reachable (R15 reach ~6.5, jump ~7)
 		Shop = { OffsetX = -12.5, OffsetZ = 7, Width = 6, CounterHeight = 3, RoofHeight = 7.4 },
@@ -92,12 +94,12 @@ return {
 	Seller = { X = -106, Z = 86, Scale = 0.45 },
 
 	Palette = {
-		GrassA = "#45C230",
-		GrassB = "#52CD3C",
-		GrassC = "#3CB52A",
-		LabGrassA = "#74D84E",
-		LabGrassB = "#80E05A",
-		Dirt = "#A8673A",
+		GrassA = "#3CC424",
+		GrassB = "#4BD430",
+		GrassC = "#2FB21C",
+		LabGrassA = "#66D93A",
+		LabGrassB = "#78E44A",
+		Dirt = "#B0683A",
 		DirtDark = "#7A4B27",
 		Wood = "#D48C45",
 		WoodDark = "#8E5A2E",

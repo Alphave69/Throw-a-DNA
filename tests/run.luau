@@ -350,6 +350,21 @@ test("every zone lands beyond the cliff, in order", function()
 	assert(#ZoneConfig.List == 66, "66 zones")
 end)
 
+test("sunny lighting with shadows, studless grass, pebbles fit the walls", function()
+	local project = require("@lune/serde").decode("json", fs.readFile("default.project.json"))
+	local light = project.tree.Lighting
+	assert(light, "Lighting is set in the project")
+	local p = light["$properties"]
+	assert(p.GlobalShadows == true and p.Technology == "ShadowMap", "shadows on")
+	assert(p.ShadowSoftness > 0 and p.ShadowSoftness < 0.6, "soft but visible shadows")
+	assert(p.ClockTime >= 10 and p.ClockTime <= 16, "daytime sun")
+	assert(WorldConfig.UseStuds == false, "no round studs on grass")
+	assert(WorldConfig.Hub.PixelTile <= 4, "small grass pixels")
+	local pb = WorldConfig.Walls.Pebbles
+	assert(pb.Diameter[2] + 0.2 < WorldConfig.Walls.LedgeHeight, "pebbles fit the ledge face")
+	assert(pb.Proud > 0.05, "pebbles stand clear of the wall face")
+end)
+
 print(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then
 	error("tests failed")

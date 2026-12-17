@@ -94,7 +94,7 @@ end
 -- Strata touch each other only through hidden inner faces.
 function Parts.wall(parent: Instance, x0: number, z0: number, x1: number, z1: number, bottom: number, top: number, dirt: Color3, grass: Color3)
 	local w = WorldConfig.Walls
-	local band = dirt:Lerp(Color3.new(1, 1, 1), w.DirtBandShade)
+	local band = dirt:Lerp(Color3.new(0, 0, 0), w.DirtBandShade)
 	local y, i = top, 0
 	while y > bottom do
 		local y0 = math.max(bottom, y - w.DirtBand)
@@ -105,6 +105,28 @@ function Parts.wall(parent: Instance, x0: number, z0: number, x1: number, z1: nu
 		y, i = y0, i + 1
 	end
 	Parts.box(parent, "GrassCap", Vector3.new(x0, top, z0), Vector3.new(x1, top + w.CapHeight, z1), grass)
+end
+
+-- Flat round pebbles on a vertical dirt face. `face` sits on the face plane, LookVector = outward
+-- normal; pebbles fill width x height around it (face-local X/Y). Discs stand Proud of the face
+-- and are embedded the rest of their thickness, so no pebble face lies on the wall's plane.
+-- `skip(p)` drops pebbles whose centre is covered by something (panels, props).
+function Parts.pebbles(parent: Instance, face: CFrame, width: number, height: number, dirt: Color3, rng: Random, skip: ((Vector3) -> boolean)?)
+	local cfg = WorldConfig.Walls.Pebbles
+	local dark, light = dirt:Lerp(Color3.new(0, 0, 0), cfg.Dark), dirt:Lerp(Color3.new(1, 1, 1), cfg.Light)
+	local thick = cfg.Proud * 2
+	for _ = 1, math.floor(width * height * cfg.PerArea) do
+		local d = rng:NextNumber(cfg.Diameter[1], cfg.Diameter[2])
+		local m = d / 2 + 0.1 -- whole disc on the face
+		local x = rng:NextNumber(-width / 2 + m, width / 2 - m)
+		local y = rng:NextNumber(-height / 2 + m, height / 2 - m)
+		local cf = face * CFrame.new(x, y, -(cfg.Proud - thick / 2)) * CFrame.Angles(0, math.rad(90), 0) -- disc axis (X) along the normal
+		if not (skip and skip(cf.Position)) then
+			local p = Parts.part(parent, "Pebble", Vector3.new(thick, d, d), cf, if rng:NextNumber() < 0.7 then dark else light, nil, Enum.PartType.Cylinder)
+			p.CanCollide = false
+			p.CanQuery = false
+		end
+	end
 end
 
 -- Rounded grass lip along an exposed cap edge, from a to b (horizontal, at the cap's mid height).

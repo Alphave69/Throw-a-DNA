@@ -94,6 +94,26 @@ local function terrain(hub: Instance, rng: Random)
 	Parts.lip(hub, Vector3.new(W - LW, ly, LW), Vector3.new(W - LW, ly, D), grassB)
 	Parts.lip(hub, Vector3.new(-W + LW, ly, LW), Vector3.new(-W + LW, ly, D), grassB)
 
+	-- Cartoon dirt texture: pebbles on every dirt face that faces the plateau.
+	-- Not behind the leaderboard panels (left wall).
+	local lb = WorldConfig.Leaderboards
+	local lbHalf = 1.5 * lb.Width + lb.Gap + 2
+	local function behindBoards(p: Vector3): boolean
+		return p.X > 0 and math.abs(p.Z - lb.Z) < lbHalf and p.Y > lb.Bottom - 2 and p.Y < lb.Bottom + lb.Height + lb.HeaderHeight + 3
+	end
+	local function face(center: Vector3, normal: Vector3): CFrame
+		return CFrame.lookAt(center, center + normal)
+	end
+	local capTop = LH + wall.CapHeight
+	local upper = (capTop + H) / 2
+	Parts.pebbles(hub, face(Vector3.new(0, upper, 0), Vector3.zAxis), 2 * W, H - capTop, dirt, rng)
+	for _, sx in { -1, 1 } do
+		Parts.pebbles(hub, face(Vector3.new(sx * W, upper, D / 2), Vector3.xAxis * -sx), D, H - capTop, dirt, rng, behindBoards)
+		Parts.pebbles(hub, face(Vector3.new(sx * (outer + W) / 2, H / 2, D), -Vector3.zAxis), W - outer, H, dirt, rng)
+		Parts.pebbles(hub, face(Vector3.new(sx * (W - LW), LH / 2, (LW + D) / 2), Vector3.xAxis * -sx), D - LW, LH, dirt, rng)
+	end
+	Parts.pebbles(hub, face(Vector3.new(0, LH / 2, LW), Vector3.zAxis), 2 * (W - LW), LH, dirt, rng)
+
 	-- Trees on the wall tops, bushes on the side ledges.
 	local top = H + wall.CapHeight
 	local colors = { Main = hex(C.Leaves), Accent = hex("#FF7AB8"), Dark = hex(C.Stone) }
