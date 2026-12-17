@@ -25,7 +25,7 @@ local EMOTIONS: { [string]: Emotion } = {
 local BabySlime = {
 	Name = "Baby Slime",
 	-- Body: one ellipsoid, its bottom sunk slightly into the ground for a soft flat base.
-	Body = { Width = 2.6, Depth = 2.35, Top = 2.0, Sink = 0.1, Transparency = 0.18, Material = "SmoothPlastic", Reflectance = 0.05 },
+	Body = { Width = 2.6, Depth = 2.35, Top = 2.0, Sink = 0.1, Transparency = 0.12, Material = "SmoothPlastic", Reflectance = 0 },
 	-- Eyes sit on the front surface at (±X, Y); Size = sclera ellipsoid; Embed = how far the
 	-- centre sits behind the body surface; Yaw = outward turn of each eye (degrees).
 	Eye = { X = 0.47, Y = 1.05, Size = { 0.72, 0.84, 0.38 }, Embed = 0.09, Yaw = 12, Iris = { 0.5, 0.6, 0.18 }, IrisInset = 0.04 },

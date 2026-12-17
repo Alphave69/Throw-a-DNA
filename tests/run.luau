@@ -469,6 +469,11 @@ test("idle: blink and pulse stay in range", function()
 	end
 end)
 
+test("creature models pivot on the ground (no PrimaryPart)", function()
+	-- With a PrimaryPart, GetPivot/PivotTo use the body centre and the rig puts the face too low.
+	assert(not string.find(fs.readFile("src/shared/MutantVisuals.luau"), "PrimaryPart =", 1, true), "no PrimaryPart")
+end)
+
 test("creature preview is Studio-only and client-only", function()
 	local src = fs.readFile("src/client/Controllers/CreaturePreviewController.luau")
 	assert(string.find(src, "RunService:IsStudio()", 1, true), "guarded by IsStudio")

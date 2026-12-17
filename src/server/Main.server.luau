@@ -31,4 +31,5 @@ for _, service in loaded do
 		task.spawn(service.Start)
 	end
 end
-print("[Server] Throw DNA for Mutants started, build Phase " .. require(game:GetService("ReplicatedStorage").Shared.Config.BuildInfo).Phase)
+local BuildInfo = require(game:GetService("ReplicatedStorage").Shared.Config.BuildInfo)
+print(string.format("[Server] Throw DNA for Mutants started, build Phase %s #%d", BuildInfo.Phase, BuildInfo.Revision))

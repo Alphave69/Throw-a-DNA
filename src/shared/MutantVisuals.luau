@@ -111,7 +111,6 @@ local function buildSlime(m: any, name: string, k: number, bodyColor: Color3?, s
 	})
 	bodyPart.Reflectance = if silhouette then 0 else B.Reflectance
 	bodyPart:SetAttribute("Tint", true)
-	model.PrimaryPart = bodyPart
 
 	-- Horns: tilted outward, base sunk into the top of the body.
 	local H = m.Horn
@@ -132,6 +131,8 @@ local function buildSlime(m: any, name: string, k: number, bodyColor: Color3?, s
 	model:SetAttribute("Height", CreatureAnim.height(m, k))
 	model:SetAttribute("Scale", k)
 	model:SetAttribute("Rig", "Slime")
+	-- Pivot on the ground under the body. No PrimaryPart: it would move the pivot to the
+	-- body centre, and PivotTo/GetPivot (and SlimeRig) would place the face too low.
 	model.WorldPivot = CFrame.identity
 	if silhouette then
 		return model
