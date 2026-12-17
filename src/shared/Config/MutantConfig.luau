@@ -8,6 +8,8 @@ local BiomeConfig = require(script.Parent.BiomeConfig)
 local RarityConfig = require(script.Parent.RarityConfig)
 
 local ARCHETYPES = { "Blob", "Hopper", "Crawler", "Flapper", "Stomper", "Spiker", "Serpent", "Titan" }
+-- Final names for mutants that already have their own model (ids stay as they are).
+local NAMES: { [string]: string } = { SproutValley_Blob = "Baby Slime" }
 -- Relative chance of each slot inside a biome (percent, sums to 100), before luck.
 local SLOT_WEIGHTS = { 40, 25, 15, 10, 5, 3, 1.5, 0.5 }
 
@@ -22,7 +24,7 @@ for _, biome in BiomeConfig.List do
 		local rarityIndex = math.min(slot + shift, #RarityConfig.List)
 		local def: Types.MutantDef = {
 			Id = biome.Id .. "_" .. archetype,
-			Name = biome.ShortName .. " " .. archetype,
+			Name = NAMES[biome.Id .. "_" .. archetype] or (biome.ShortName .. " " .. archetype),
 			BiomeIndex = biome.Index,
 			Slot = slot,
 			Archetype = archetype,

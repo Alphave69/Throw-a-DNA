@@ -38,7 +38,8 @@ Training → Strength → Level → Throw → Mutation Reveal → Collect → Pa
 - Имена в Phase 1 — заглушки вида «Sprout Blob». Заменить на авторские в `MutantConfig` (id стабильны: `<BiomeId>_<Archetype>`; менять id нельзя — они в сохранениях).
 - Три независимых характеристики: **Rarity** (определяется видом), **Size**, **Mutation**.
 - Редкости (строго по порядку): Common, Uncommon, Rare, Epic, Legendary, Mythic, Secret, Divine, Celestial, Eternal, Cosmic, Supreme, Sovereign, Astral, Godly, Omega.
-- Виды не размножаются в модели: размер = `Model:ScaleTo`, мутация = цвет/материал, Rainbow = цикл оттенка.
+- Виды не размножаются в модели: размер = масштаб, мутация = цвет/материал, Rainbow = цикл оттенка.
+- **Baby Slime** (Phase 1.3.1) — первый авторский мутант, эталон для остальных: Common, биом 1, id `SproutValley_Blob` (бывший «Sprout Blob»). Живой сгусток мутировавшего желе: одно округлое полупрозрачное тело, два рожка, большие глаза с бликами, брови, пузырьки и светящаяся ДНК внутри, мягкое свечение. Без рта, носа и конечностей. Высота ~2.4 studs (≈43 % персонажа R15; верх — между коленом и тазом). Эмоции только глазами и бровями: Neutral, Happy, Surprised, Angry, Sad, Confident. Анимации: Idle (пульсация, моргание, покачивание рожек) и Jump (squash & stretch) готовы; Hatch Celebration, Movement — будущий этап. Остальные мутанты пока — заглушки архетипов.
 - `Income = MutantBaseIncome × SizeMultiplier × MutationMultiplier`.
 
 ## Удача

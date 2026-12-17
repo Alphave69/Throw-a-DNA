@@ -9,10 +9,11 @@ src/shared/   -> ReplicatedStorage.Shared
   Formulas.luau              чистая математика (уровни, зоны, удача, взвешенный выбор)
   Roll.luau                  ролл мутанта, доход, доход инвентаря
   Format.luau                1234 -> "1.23K"
-  MutantVisuals.luau         сборка модели-заглушки мутанта (только Roblox)
+  MutantVisuals.luau         сборка модели мутанта: авторская (Baby Slime) или заглушка архетипа (только Roblox)
+  CreatureAnim.luau          чистая математика существ: эллипсоид тела, squash & stretch, прыжок, моргание, эмоции
   Config/                    BiomeConfig, ZoneConfig, RarityConfig, SizeConfig, MutationConfig,
                              MutantConfig, CapsuleConfig, TrainingConfig, EconomyConfig,
-                             ThrowConfig, WorldConfig
+                             ThrowConfig, WorldConfig, CreatureConfig (модели существ, эмоции, анимации)
 src/server/   -> ServerScriptService.Server
   Main.server.luau           строит мир, Init() всех сервисов, затем Start()
   World/WorldBuilder.luau    оркестратор: Hub → Plots → Biomes, хранит WorldBuilder.Plots
@@ -28,7 +29,8 @@ src/server/   -> ServerScriptService.Server
                              Inventory, Economy, Shop, Throw
 src/client/   -> StarterPlayer.StarterPlayerScripts.Client
   Main.client.luau           Init() всех контроллеров, затем Start()
-  Controllers/               UI, Effects, Camera, Reveal, Training, Throw
+  Controllers/               UI, Effects, Camera, Reveal, Training, Throw, CreaturePreview (только Studio, временно)
+  Creatures/SlimeRig.luau    клиентская анимация слайма: idle, прыжок, эмоции (один цикл на все риги)
 tests/run.luau               тесты конфигов и формул (Lune)
 tests/shim.luau              эмуляция `script`/`require(script.Parent.X)` для Lune
 ```
@@ -41,6 +43,9 @@ tests/shim.luau              эмуляция `script`/`require(script.Parent.X)
 | Lune-тесты грузят Shared через `tests/shim.luau` (дерево папок как фейковые Instance, `script` подставляется в окружение) | тесты не требуют Studio и не меняют исходники | — |
 | Мир строится кодом при старте (World/*), а не `.rbxm`; сторонних моделей и скриптов нет | всё в git, размеры и палитры из `WorldConfig` | заменить на модели из Studio, оставив имена `Plots/Plot1..6`, `OwnerSign` (Avatar/OwnerName/Income), `SpawnPoint`, `PullUpPrompt`, `ShopPrompt`, `SellPrompt` и атрибут `PlotId` |
 | Мягкий мультяшный стиль: `SmoothPlastic` везде; студы (`SurfaceType.Studs`) только точечно через `Parts.studs` — прилавки, ящики, площадка турника | владелец: «слишком похоже на жёсткий LEGO» (Phase 1.2.2) | `WorldConfig.UseStuds = true` вернёт студы на все блоки |
+| Baby Slime собран из гладких эллипсоидов (`Part` + `SpecialMesh` Sphere), ~41 деталь, 1 `PointLight` без теней | MeshPart требует загрузки меша в Roblox (asset id) — из облака без Studio и аккаунта это невозможно; эллипсоиды дают гладкие формы без блоков и швов | заменить тело на MeshPart (см. TASKS: импорт из Blender), роли деталей (атрибут `Role`) и риг останутся |
+| Анимация существ только на клиенте (`SlimeRig`: `BulkMoveTo` + `SpecialMesh.Scale`), без сервера и физики; риги дальше `CullDistance` не обновляются | десятки мутантов на сервере: сервер не тратит ни кадра на анимацию | при нехватке FPS — LOD (без ДНК и пузырьков вдали) |
+| Внутри полупрозрачного тела только непрозрачные детали (ДНК, пузырьки, глаза) | две полупрозрачные детали друг в друге дают ошибки сортировки прозрачности | — |
 | Трава: мелкие пиксели 3×3 (плоские, без студов), насыщенный зелёный; земля: контрастные полосы (через одну темнее на 20 %) и плоские круглые камешки на внутренних гранях стен плато; в долине только полосы | владелец, Phase 1.2.3: материалы без смены геометрии; камешки в долине дали бы +~10k деталей | `Walls.Pebbles`, `Hub.PixelTile`, `Walls.DirtBandShade` в `WorldConfig` |
 | Освещение задаётся в `default.project.json` (`Lighting`: ShadowMap, ClockTime 14.5, ShadowSoftness 0.3, Atmosphere, ColorCorrection, Bloom, SunRays), а не скриптом | `Lighting.Technology` нельзя менять из скрипта; Rojo пишет его в файл места | поправить значения в `default.project.json` |
 | Шахматный пол = базовая деталь + плитки второго цвета на половине клеток | вдвое меньше деталей, чем плитка на каждую клетку | крупнее `CheckerTile` |
@@ -74,7 +79,7 @@ tests/shim.luau              эмуляция `script`/`require(script.Parent.X)
 
 ## Контроллеры (клиент)
 
-UIController (HUD, магазин, тосты, карточка мутанта, `StateUpdated`), EffectsController (всплывающий текст, частицы, полёт капсулы), CameraController (следование/фокус/сброс), RevealController (рост → силуэт → раскрытие), TrainingController (обратная связь, локально выключает prompts чужих лабораторий), ThrowController (режим броска при входе на полосу: остановка, поворот к долине, блокировка движения/прыжка/поворота, камера на долину, слайдер, полёт, раскрытие; восстановление после броска, ошибки, смерти или через `ThrowConfig.MaxLockSeconds`), CameraController (`aim` — плавный переход камеры к долине). UIController открывает магазин по `ShopPrompt` и показывает тост по `SellPrompt`.
+UIController (HUD, магазин, тосты, карточка мутанта, `StateUpdated`), EffectsController (всплывающий текст, частицы, полёт капсулы), CameraController (следование/фокус/сброс), RevealController (рост → силуэт → раскрытие; у авторских моделей — радостные глаза и два прыжка), CreaturePreviewController (только Studio, временный стенд предпросмотра существ), TrainingController (обратная связь, локально выключает prompts чужих лабораторий), ThrowController (режим броска при входе на полосу: остановка, поворот к долине, блокировка движения/прыжка/поворота, камера на долину, слайдер, полёт, раскрытие; восстановление после броска, ошибки, смерти или через `ThrowConfig.MaxLockSeconds`), CameraController (`aim` — плавный переход камеры к долине). UIController открывает магазин по `ShopPrompt` и показывает тост по `SellPrompt`.
 
 ## Remotes
 

@@ -16,6 +16,8 @@ local MutantConfig = Shim.require(Shared.Config.MutantConfig)
 local CapsuleConfig = Shim.require(Shared.Config.CapsuleConfig)
 local TrainingConfig = Shim.require(Shared.Config.TrainingConfig)
 local WorldConfig = Shim.require(Shared.Config.WorldConfig)
+local CreatureConfig = Shim.require(Shared.Config.CreatureConfig)
+local CreatureAnim = Shim.require(Shared.CreatureAnim)
 
 local passed, failed = 0, 0
 local function test(name: string, fn: () -> ())
@@ -363,6 +365,114 @@ test("sunny lighting with shadows, studless grass, pebbles fit the walls", funct
 	local pb = WorldConfig.Walls.Pebbles
 	assert(pb.Diameter[2] + 0.2 < WorldConfig.Walls.LedgeHeight, "pebbles fit the ledge face")
 	assert(pb.Proud > 0.05, "pebbles stand clear of the wall face")
+end)
+
+local R15_HEIGHT = 5.5
+local Slime = CreatureConfig.Models.BabySlime
+
+test("Baby Slime is the first biome's Common mutant, id unchanged", function()
+	local def = MutantConfig.ById.SproutValley_Blob
+	assert(def and def.Name == "Baby Slime", "name")
+	assert(def.BiomeIndex == 1 and def.RarityIndex == 1, "biome 1, Common")
+	assert(CreatureConfig.ByMutantId.SproutValley_Blob == "BabySlime", "mapped to its model")
+	for id, key in CreatureConfig.ByMutantId do
+		assert(MutantConfig.ById[id], "mapped id exists: " .. id)
+		assert(CreatureConfig.Models[key], "model exists: " .. key)
+	end
+	assert(MutantConfig.ById.SproutValley_Hopper.Name == "Sprout Hopper", "other names untouched")
+end)
+
+test("Baby Slime is 35-45% of an R15 character, top above the knees", function()
+	local h = CreatureAnim.height(Slime, 1)
+	assert(h >= 0.35 * R15_HEIGHT and h <= 0.45 * R15_HEIGHT, "height " .. h)
+	assert(Slime.Body.Top > 1.5, "body top above the knees")
+	-- size tiers scale everything evenly
+	near(CreatureAnim.height(Slime, 2), 2 * h, 1e-6, "scales linearly")
+end)
+
+local function inside(ax: any, x: number, y: number, z: number, margin: number): boolean
+	return (x / (ax.A - margin)) ^ 2 + ((y - ax.CY) / (ax.B - margin)) ^ 2 + (z / (ax.C - margin)) ^ 2 < 1
+end
+
+test("DNA core and bubbles stay inside the jelly; face sits on the front", function()
+	local ax = CreatureAnim.axes(Slime.Body, 1)
+	local D = Slime.Dna
+	local r = D.Radius + D.Ball / 2
+	for _, y in { -D.Height / 2 - D.Ball / 2, D.Height / 2 + D.Ball / 2 } do
+		for _, c in { { r, 0 }, { -r, 0 }, { 0, r }, { 0, -r } } do
+			assert(inside(ax, D.Center[1] + c[1], D.Center[2] + y, D.Center[3] + c[2], 0.03), "DNA inside")
+		end
+	end
+	for i, b in Slime.Bubbles do
+		assert(inside(ax, b[1], b[2], b[3], b[4] / 2 + 0.02), "bubble " .. i .. " inside")
+	end
+	local E = Slime.Eye
+	assert(CreatureAnim.frontZ(ax, E.X, E.Y) < -0.5, "eyes on the face")
+	assert(E.X > E.Size[1] / 2, "eyes do not overlap each other")
+	assert(CreatureAnim.frontZ(ax, Slime.Brow.X, E.Y + E.Size[2] / 2 + Slime.Brow.Gap) < 0, "brows on the body")
+	for _, forbidden in { "Mouth", "Nose", "Arm", "Leg", "Paw", "Limb" } do
+		assert(Slime[forbidden] == nil, "no " .. forbidden)
+	end
+end)
+
+test("six emotions, neutral is the rest face, blending is smooth", function()
+	assert(#CreatureConfig.EmotionOrder == 6, "six")
+	for _, name in CreatureConfig.EmotionOrder do
+		local e = CreatureConfig.Emotions[name]
+		assert(e, "emotion " .. name)
+		for _, f in { "EyeOpen", "Pupil", "LookY", "BrowY", "BrowAngle", "Closed" } do
+			assert(type(e[f]) == "number", name .. "." .. f)
+		end
+	end
+	local n, a = CreatureConfig.Emotions.Neutral, CreatureConfig.Emotions.Angry
+	assert(n.EyeOpen == 1 and n.Closed == 0 and n.BrowAngle == 0, "neutral rest")
+	assert(a.BrowAngle < 0 and CreatureConfig.Emotions.Sad.BrowAngle > 0, "angry inner brows down, sad up")
+	assert(CreatureConfig.Emotions.Happy.Closed > 0.5 and CreatureConfig.Emotions.Confident.EyeOpen < 0.8, "happy closed, confident squints")
+	local half = CreatureAnim.blend(n, a, 0.5)
+	near(half.BrowAngle, a.BrowAngle / 2, 1e-9, "blend midway")
+	near(CreatureAnim.blend(n, a, 2).BrowAngle, a.BrowAngle, 1e-9, "blend clamps")
+end)
+
+test("jump: squash, stretch, springy landing, continuous, ends at rest", function()
+	local J = Slime.Anim.Jump
+	local total = CreatureAnim.jumpDuration(J)
+	local s0, h0 = CreatureAnim.jump(0, J)
+	assert(s0 == 1 and h0 == 0, "starts at rest")
+	local minS, maxS, maxH = 1, 1, 0
+	local prevS, prevH = s0, h0
+	local dt = 1 / 480
+	for i = 1, math.ceil(total / dt) + 10 do
+		local s, h = CreatureAnim.jump(i * dt, J)
+		assert(math.abs(s - prevS) < 0.05 and math.abs(h - prevH) < 0.05, "continuous at t=" .. i * dt)
+		assert(h >= 0, "never below ground")
+		minS, maxS, maxH = math.min(minS, s), math.max(maxS, s), math.max(maxH, h)
+		prevS, prevH = s, h
+	end
+	local s1, h1, done = CreatureAnim.jump(total + 0.01, J)
+	assert(done and s1 == 1 and h1 == 0, "ends at rest")
+	assert(minS <= 1 - J.Squash + 0.01, "squashes")
+	assert(maxS >= 1 + J.Stretch - 0.01, "stretches")
+	near(maxH, J.Height, 0.01, "hop height")
+	-- volume kept: width * width * height = 1
+	local x, y, z = CreatureAnim.squashPoint(1, 0, 1, 0.8, 0.1)
+	near(x * z * 0.8, 1, 1e-9, "volume")
+	near(y, (0 + 0.1) * 0.8 - 0.1, 1e-9, "bottom stays on the ground")
+end)
+
+test("idle: blink and pulse stay in range", function()
+	local A = Slime.Anim
+	assert(CreatureAnim.blink(A.BlinkTime * 2, A.BlinkEvery, A.BlinkTime) == 1, "open between blinks")
+	near(CreatureAnim.blink(A.BlinkTime / 2, A.BlinkEvery, A.BlinkTime), 0, 1e-9, "closed mid-blink")
+	for t = 0, 5, 0.05 do
+		local p = CreatureAnim.pulse(t, A.PulsePeriod, A.PulseAmount)
+		assert(p >= 1 - A.PulseAmount - 1e-9 and p <= 1 + A.PulseAmount + 1e-9, "pulse")
+	end
+end)
+
+test("creature preview is Studio-only and client-only", function()
+	local src = fs.readFile("src/client/Controllers/CreaturePreviewController.luau")
+	assert(string.find(src, "RunService:IsStudio()", 1, true), "guarded by IsStudio")
+	assert(string.find(fs.readFile("src/client/Main.client.luau"), '"CreaturePreviewController"', 1, true), "registered")
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))
