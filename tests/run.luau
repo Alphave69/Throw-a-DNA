@@ -15,6 +15,7 @@ local MutationConfig = Shim.require(Shared.Config.MutationConfig)
 local MutantConfig = Shim.require(Shared.Config.MutantConfig)
 local CapsuleConfig = Shim.require(Shared.Config.CapsuleConfig)
 local TrainingConfig = Shim.require(Shared.Config.TrainingConfig)
+local WorldConfig = Shim.require(Shared.Config.WorldConfig)
 
 local passed, failed = 0, 0
 local function test(name: string, fn: () -> ())
@@ -277,6 +278,34 @@ test("src uses only Roblox instance requires (no require-by-string)", function()
 		end
 	end
 	scan("src")
+end)
+
+test("throw zone membership", function()
+	local z = WorldConfig.ThrowZone
+	local midZ = (z.ZMin + z.ZMax) / 2
+	assert(Formulas.inThrowZone(0, midZ), "centre is inside")
+	assert(Formulas.inThrowZone(z.Width / 2, z.ZMin), "edge is inside")
+	assert(not Formulas.inThrowZone(z.Width / 2 + 1, midZ), "past the side is outside")
+	assert(not Formulas.inThrowZone(0, z.ZMin - 1), "in front is outside")
+	assert(not Formulas.inThrowZone(0, WorldConfig.SpawnZ), "spawn area is outside")
+	assert(Formulas.inThrowZone(z.Width / 2 + 1, midZ, z.ServerPadding), "padding widens the server check")
+end)
+
+test("world layout fits together", function()
+	local hub, plot, corridor, zone = WorldConfig.Hub, WorldConfig.Plot, WorldConfig.Corridor, WorldConfig.ThrowZone
+	local row = plot.Count * plot.Size + (plot.Count - 1) * plot.Gap
+	assert(plot.Count == 6, "six labs")
+	assert(row <= hub.Width - 2 * WorldConfig.Walls.LedgeWidth, "lab row fits between the side ledges")
+	assert(plot.CenterZ - plot.Size / 2 >= WorldConfig.Walls.LedgeWidth, "labs clear the back ledge")
+	assert(plot.CenterZ + plot.Size / 2 < WorldConfig.SpawnZ and WorldConfig.SpawnZ < zone.ZMin, "labs, common area, then throw zone")
+	assert(corridor.Width < hub.Width, "corridor narrower than the hub")
+	assert(zone.Width <= corridor.Width, "throw zone fits the corridor mouth")
+	assert(zone.ZMax == WorldConfig.ThrowOriginZ and zone.ZMax == hub.Depth, "zone ends at the corridor start")
+	assert(#WorldConfig.PlotColors >= plot.Count, "a colour per lab")
+	for _, biome in BiomeConfig.List do
+		assert(#WorldConfig.BiomeProps[biome.Index] > 0, "props for " .. biome.Id)
+		assert(type(biome.WallColor) == "string", "wall colour for " .. biome.Id)
+	end
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))

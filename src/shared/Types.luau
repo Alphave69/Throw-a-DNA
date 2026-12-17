@@ -30,7 +30,7 @@ export type Biome = {
 	ShortName: string,
 	GroundColor: string,
 	AccentColor: string,
-	Material: string,
+	WallColor: string,
 }
 
 export type Zone = {
@@ -60,15 +60,6 @@ export type Capsule = {
 	Color: string,
 }
 
-export type Equipment = {
-	Id: string,
-	DisplayName: string,
-	StrengthPerRep: number,
-	Cooldown: number,
-	Price: number,
-	Color: string,
-}
-
 -- One owned mutant. Only ids are stored; stats come from config.
 export type MutantInstance = {
 	Uid: number,
@@ -84,7 +75,6 @@ export type PlayerData = {
 	Money: number,
 	EquippedCapsule: string,
 	OwnedCapsules: { [string]: boolean },
-	OwnedEquipment: { [string]: boolean },
 	Inventory: { MutantInstance },
 	NextMutantUid: number,
 	TotalThrows: number,

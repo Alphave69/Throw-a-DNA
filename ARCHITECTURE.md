@@ -15,7 +15,14 @@ src/shared/   -> ReplicatedStorage.Shared
                              ThrowConfig, WorldConfig
 src/server/   -> ServerScriptService.Server
   Main.server.luau           строит мир, Init() всех сервисов, затем Start()
-  World/WorldBuilder.luau    процедурный черновой мир из WorldConfig/BiomeConfig/ZoneConfig
+  World/WorldBuilder.luau    оркестратор: Hub → Plots → Biomes, хранит WorldBuilder.Plots
+  World/Parts.luau           низкоуровневые помощники: студ-блоки, коробки по углам, шахматный пол,
+                             земляные стены с травяной шапкой, свисающая трава, таблички, prompts
+  World/Props.luau           переиспользуемые шаблоны: Tree, Pine, Bush, Rock, Flower, Mushroom, Crystal,
+                             Coral, Cactus, Pillar, Lollipop, TestTube, Flask, Generator, Fence, Awning, Npc
+  World/HubBuilder.luau      стартовая площадь: пол, стены/уступы, зона броска с аркой, лидерборды, продавец, спавн
+  World/PlotBuilder.luau     6 лабораторий: забор, ворота с табличкой, турник, киоск DNA SHOP, панель вместимости, декор
+  World/BiomeBuilder.luau    коридор: 66 зон (пол, стены цвета биома, уступы, декор), арки биомов
   Util/RateLimiter.luau
   Services/                  PlayerData, Plot, Progression, Training, Luck, Mutant,
                              Inventory, Economy, Shop, Throw
@@ -32,43 +39,47 @@ tests/shim.luau              эмуляция `script`/`require(script.Parent.X)
 |---|---|---|
 | Везде только инстанс-require (`require(script.Parent.X)`), без require-by-string | работает во всех версиях Roblox Studio; поддержка строковых путей в Studio не проверена | — |
 | Lune-тесты грузят Shared через `tests/shim.luau` (дерево папок как фейковые Instance, `script` подставляется в окружение) | тесты не требуют Studio и не меняют исходники | — |
-| Мир строится кодом при старте (WorldBuilder), а не `.rbxm` | всё в git, размеры из конфигов | заменить на модели из Studio, оставив имена `Plot1..6`, `ThrowPad`, `TrainPrompt` |
-| `Workspace.StreamingEnabled = false` | клиент рисует приземление в дальних зонах; деталей ~1.5k | включить вместе с `RequestStreamAroundAsync` перед полётом |
+| Мир строится кодом при старте (World/*), а не `.rbxm`; сторонних моделей и скриптов нет | всё в git, размеры и палитры из `WorldConfig` | заменить на модели из Studio, оставив имена `Plots/Plot1..6`, `OwnerSign` (Avatar/OwnerName/Income), `SpawnPoint`, `PullUpPrompt`, `ShopPrompt`, `SellPrompt` и атрибут `PlotId` |
+| Студы — `SurfaceType.Studs` на верхней грани блока, а не деталь на каждый студ | одна деталь на блок; дёшево для мобильных | `WorldConfig.UseStuds = false` |
+| Шахматный пол = базовая деталь + плитки второго цвета на половине клеток | вдвое меньше деталей, чем плитка на каждую клетку | крупнее `CheckerTile` |
+| Стены режутся по зонам (150 studs) | лимит размера детали 2048 | — |
+| `Workspace.StreamingEnabled = false` | клиент рисует приземление в дальних зонах; деталей ~3.6k (замер генерации в Lune: хаб 482, лаборатории 708, коридор 2445) | включить вместе с `RequestStreamAroundAsync` перед полётом |
 | Цвета в конфигах — hex-строки | конфиги без Roblox-типов → тестируются в Lune | — |
 | Remotes объявлены в `default.project.json` | не создаются в рантайме, нет гонок | — |
-| Phase 1: доход дают лучшие 12 мутантов автоматически | физическое размещение — Phase 2 (слоты `Slot1..12` уже есть) | заменить `Roll.incomePerSecond` на сумму размещённых |
+| Phase 1: доход дают лучшие 12 мутантов автоматически | ручное размещение без слотов — Phase 2 (GAME_DESIGN, последний раздел) | заменить `Roll.incomePerSecond` на сумму размещённых |
+| Тренировка — только турник своей лаборатории; тренажёры и `OwnedEquipment` убраны | решение Phase 1.2 | ключ `OwnedEquipment` в старых сохранениях остаётся и игнорируется |
 
 ## Сервисы (сервер)
 
 | Сервис | Ответственность |
 |---|---|
 | PlayerDataService | загрузка/сохранение DataStore, session lock, autosave 120 с, BindToClose, reconcile, репликация (атрибуты + leaderstats + `StateChanged`) |
-| PlotService | выдача одной из 6 лабораторий, спавн в ней, табличка владельца |
+| PlotService | выдача одной из 6 лабораторий, спавн в ней, табличка (аватар, имя, доход/с через `setIncome`) |
 | ProgressionService | сила → уровни, максимальная зона по уровню |
-| TrainingService | prompts тренажёров, кулдаун, начисление силы; закрытый тренажёр → покупка |
+| TrainingService | `PullUpPrompt` своей лаборатории (чужой игнорируется по `PlotId`), кулдаун, +сила за повторение |
 | LuckService | итоговая удача броска |
 | MutantService | серверный RNG и ролл |
 | InventoryService | добавление мутанта, лимит 200 |
-| EconomyService | пассивный доход раз в секунду, `trySpend` |
-| ShopService | покупка капсул (авто-экипировка) и тренажёров |
-| ThrowService | сессии броска, серверный тайминг, проверка площадки, выдача результата |
+| EconomyService | пассивный доход раз в секунду, обновление таблички лаборатории, `trySpend` |
+| ShopService | покупка/экипировка капсул (из киоска лаборатории и HUD — один и тот же remote) |
+| ThrowService | сессии броска, серверный тайминг, проверка зоны броска, повторный вход после броска, выдача результата |
 
 ## Контроллеры (клиент)
 
-UIController (HUD, магазин, тосты, карточка мутанта, `StateUpdated`), EffectsController (всплывающий текст, частицы, полёт капсулы), CameraController (следование/фокус/сброс), RevealController (рост → силуэт → раскрытие), TrainingController (обратная связь, текст prompts), ThrowController (слайдер и весь клиентский поток броска).
+UIController (HUD, магазин, тосты, карточка мутанта, `StateUpdated`), EffectsController (всплывающий текст, частицы, полёт капсулы), CameraController (следование/фокус/сброс), RevealController (рост → силуэт → раскрытие), TrainingController (обратная связь, локально выключает prompts чужих лабораторий), ThrowController (автостарт при входе в зону, слайдер и весь клиентский поток броска). UIController открывает магазин по `ShopPrompt` и показывает тост по `SellPrompt`.
 
 ## Remotes
 
 | Remote | Тип | Направление | Аргументы | Проверки сервера |
 |---|---|---|---|---|
-| ThrowStart | RemoteFunction | C→S | — | rate limit 0.5 с, данные загружены, нет активного броска, кулдаун 2 с, игрок на площадке, инвентарь не полон |
+| ThrowStart | RemoteFunction | C→S | — | rate limit 0.5 с, данные загружены, нет активного броска, кулдаун 2 с, игрок в зоне броска (`Formulas.inThrowZone` + `ServerPadding`), после прошлого броска игрок выходил из зоны, инвентарь не полон |
 | ThrowRelease | RemoteFunction | C→S | throwId: string | тип, совпадение с активной сессией, сессия удаляется до любой работы (нет повторного броска), окно 10 с |
 | BuyItem | RemoteFunction | C→S | kind, id: string | типы, rate limit 0.25 с, существование в конфиге, владение, деньги |
 | StateChanged | RemoteEvent | S→C | снапшот | — |
 | TrainFeedback | RemoteEvent | S→C | gained, levels | — |
 | Notify | RemoteEvent | S→C | text | — |
 
-Тренировки идут через `ProximityPrompt.Triggered` на сервере (Roblox сам проверяет дистанцию), без своего remote.
+Тренировки идут через `ProximityPrompt.Triggered` на сервере (Roblox сам проверяет дистанцию), без своего remote; сервер сверяет `PlotId` турника с `PlotId` игрока. Флаг «выйди из зоны» ставится при `ThrowRelease` и снимается серверным циклом (0.2 с), когда игрок вне зоны.
 
 ## Безопасность
 
@@ -80,4 +91,4 @@ UIController (HUD, магазин, тосты, карточка мутанта, 
 
 ## Данные игрока (`Types.PlayerData`, Version 1)
 
-Strength, Level, Money, EquippedCapsule, OwnedCapsules, OwnedEquipment, Inventory[{Uid, MutantId, Size, Mutation}], NextMutantUid, TotalThrows. Характеристики мутантов не хранятся — берутся из конфигов по id (неизвестный id даёт доход 0, а не ошибку). Миграции схемы — в `reconcile` по полю Version.
+Strength, Level, Money, EquippedCapsule, OwnedCapsules, Inventory[{Uid, MutantId, Size, Mutation}], NextMutantUid, TotalThrows. Характеристики мутантов не хранятся — берутся из конфигов по id (неизвестный id даёт доход 0, а не ошибку). Миграции схемы — в `reconcile` по полю Version. Phase 1.2 формат не меняла (только перестала читать `OwnedEquipment`).

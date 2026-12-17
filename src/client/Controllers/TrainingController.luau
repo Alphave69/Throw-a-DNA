@@ -1,36 +1,33 @@
 --!strict
--- Training feedback (+strength popups, level-up) and per-player prompt text
--- (prompts are shared instances, so "Train"/"Buy $X" is set locally).
+-- Training feedback (+strength popups, level-up). Lab prompts (pull-up bar, DNA shop)
+-- are shared instances, so other players' ones are disabled locally; the server
+-- also ignores pull-ups on a bar that is not the player's own.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Format = require(ReplicatedStorage.Shared.Format)
-local TrainingConfig = require(ReplicatedStorage.Shared.Config.TrainingConfig)
 local EffectsController = require(script.Parent.EffectsController)
-local UIController = require(script.Parent.UIController)
 
 local Remotes = ReplicatedStorage.Remotes
 local player = Players.LocalPlayer
 
 local TrainingController = {}
 
-local function updatePrompts(state: any)
-	local training = workspace:WaitForChild("World"):WaitForChild("Training")
-	for _, d in training:GetDescendants() do
-		if d:IsA("ProximityPrompt") and d.Name == "TrainPrompt" then
-			local equip = TrainingConfig.ById[d:GetAttribute("EquipmentId") :: string]
-			if equip then
-				d.ActionText = if state.OwnedEquipment[equip.Id] then "Train" else "Buy $" .. Format.abbreviate(equip.Price)
-			end
+local LAB_PROMPTS = { PullUpPrompt = true, ShopPrompt = true }
+
+local function updatePrompts()
+	local plots = workspace:WaitForChild("World"):WaitForChild("Plots")
+	local mine = player:GetAttribute("PlotId")
+	for _, d in plots:GetDescendants() do
+		if d:IsA("ProximityPrompt") and LAB_PROMPTS[d.Name] then
+			d.Enabled = mine ~= nil and d:GetAttribute("PlotId") == mine
 		end
 	end
 end
 
 function TrainingController.Start()
-	UIController.StateUpdated.Event:Connect(updatePrompts)
-	if UIController.State then
-		updatePrompts(UIController.State)
-	end
+	player:GetAttributeChangedSignal("PlotId"):Connect(updatePrompts)
+	updatePrompts()
 	Remotes.TrainFeedback.OnClientEvent:Connect(function(gained: number, levels: number)
 		local head = player.Character and player.Character:FindFirstChild("Head") :: BasePart?
 		if not head then

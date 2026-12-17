@@ -1,8 +1,9 @@
 --!strict
 -- Throw flow on the client: timing slider -> server resolves -> flight -> reveal.
 -- The slider is only a display: the server computes accuracy from its own clock.
+-- Walking into the orange THROW DNA zone starts a throw; to throw again the player
+-- walks out (past the server's padding) and back in. The server checks the same.
 local Players = game:GetService("Players")
-local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -23,7 +24,7 @@ local player = Players.LocalPlayer
 
 local ThrowController = {}
 
-local busy = false
+local armed = true
 
 local function buildSlider(): (Frame, Frame)
 	local frame = UIController.panel(UIController.Gui, UDim2.fromOffset(700, 190), UDim2.new(0.5, -350, 1, -260), Color3.fromHex("#1F2233"))
@@ -80,7 +81,7 @@ local function throw()
 	local r = result :: Types.ThrowResult
 
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local from = if root then root.Position + Vector3.new(0, 4, 0) else Vector3.new(0, 6, WorldConfig.ThrowPadZ)
+	local from = if root then root.Position + Vector3.new(0, 4, 0) else Vector3.new(0, 6, WorldConfig.ThrowZone.ZMax)
 	local ground = Vector3.new((math.random() - 0.5) * 80, 0, WorldConfig.ThrowOriginZ + r.Distance)
 	local state = UIController.State
 	local capsuleDef = CapsuleConfig.ById[if state then state.EquippedCapsule else CapsuleConfig.Default]
@@ -92,20 +93,24 @@ local function throw()
 end
 
 function ThrowController.Start()
-	ProximityPromptService.PromptTriggered:Connect(function(prompt)
-		if prompt.Name ~= "ThrowPrompt" or busy then
-			return
+	local pad = WorldConfig.ThrowZone.ServerPadding
+	while true do
+		task.wait(0.1)
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then
+			local p = root.Position
+			if not Formulas.inThrowZone(p.X, p.Z, pad) then
+				armed = true
+			elseif armed and Formulas.inThrowZone(p.X, p.Z) then
+				armed = false -- one throw per entry, even if the server refuses
+				local results = { pcall(throw) }
+				if not results[1] then
+					warn("[ThrowController] " .. tostring(results[2]))
+				end
+				CameraController.reset()
+			end
 		end
-		busy = true
-		prompt.Enabled = false -- local copy only
-		local results = { pcall(throw) }
-		if not results[1] then
-			warn("[ThrowController] " .. tostring(results[2]))
-		end
-		CameraController.reset()
-		prompt.Enabled = true
-		busy = false
-	end)
+	end
 end
 
 return ThrowController
