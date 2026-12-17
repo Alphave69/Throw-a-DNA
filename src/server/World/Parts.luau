@@ -74,27 +74,59 @@ function Parts.checker(parent: Instance, x0: number, z0: number, x1: number, z1:
 	end
 end
 
--- Dirt block from the ground up to `height` with a grass cap, over the XZ rectangle.
-function Parts.wall(parent: Instance, x0: number, z0: number, x1: number, z1: number, height: number, dirt: Color3, grass: Color3)
+-- Pixel grass: base slab in `base`, then ~fill of the tile-sized cells get one of `shades`
+-- (0.15 proud). Deterministic for a given rng.
+function Parts.pixelFloor(parent: Instance, x0: number, z0: number, x1: number, z1: number, topY: number, tile: number, base: Color3, shades: { Color3 }, fill: number, rng: Random)
+	Parts.box(parent, "Floor", Vector3.new(x0, topY - 4, z0), Vector3.new(x1, topY, z1), base)
+	for x = x0, x1 - 0.01, tile do
+		for z = z0, z1 - 0.01, tile do
+			if rng:NextNumber() < fill then
+				local shade = shades[rng:NextInteger(1, #shades)]
+				local px = Parts.box(parent, "Pixel", Vector3.new(x, topY, z), Vector3.new(math.min(x + tile, x1), topY + 0.15, math.min(z + tile, z1)), shade)
+				px.CanQuery = false
+			end
+		end
+	end
+end
+
+-- Big round studs (real cylinders) on top of an XZ rectangle at height topY.
+function Parts.bigStuds(parent: Instance, x0: number, z0: number, x1: number, z1: number, topY: number, color: Color3)
+	local st = WorldConfig.BigStuds
+	local cols = math.max(1, math.floor((x1 - x0) / st.Spacing))
+	local rows = math.max(1, math.floor((z1 - z0) / st.Spacing))
+	local dx, dz = (x1 - x0) / cols, (z1 - z0) / rows
+	for i = 0, cols - 1 do
+		for j = 0, rows - 1 do
+			local cf = CFrame.new(x0 + dx * (i + 0.5), topY + st.Height / 2, z0 + dz * (j + 0.5))
+			local stud = Parts.cylinder(parent, "Stud", st.Height, st.Diameter, cf, color)
+			stud.CanCollide = false
+			stud.CanQuery = false
+		end
+	end
+end
+
+-- Dirt block from `bottom` up to `top`, with a grass cap above `top`, over the XZ rectangle.
+function Parts.wall(parent: Instance, x0: number, z0: number, x1: number, z1: number, bottom: number, top: number, dirt: Color3, grass: Color3)
 	local cap = WorldConfig.Walls.CapHeight
-	Parts.box(parent, "Dirt", Vector3.new(x0, -4, z0), Vector3.new(x1, height, z1), dirt)
-	Parts.box(parent, "GrassCap", Vector3.new(x0, height, z0), Vector3.new(x1, height + cap, z1), grass)
+	Parts.box(parent, "Dirt", Vector3.new(x0, bottom, z0), Vector3.new(x1, top, z1), dirt)
+	Parts.box(parent, "GrassCap", Vector3.new(x0, top, z0), Vector3.new(x1, top + cap, z1), grass)
 end
 
 -- Blocky grass hanging over the top edge of a wall face. `from`/`to` run along the
 -- top edge (y = top of the cap); `out` is the face normal (points away from the wall).
-function Parts.drips(parent: Instance, from: Vector3, to: Vector3, out: Vector3, grass: Color3, rng: Random)
+function Parts.drips(parent: Instance, from: Vector3, to: Vector3, out: Vector3, grass: Color3, rng: Random, scale: number?)
+	local k = scale or 1
 	local length = (to - from).Magnitude
 	local dir = (to - from).Unit
 	local along = 0
-	while along < length - 4 do
-		local w = rng:NextNumber(5, 9)
-		local h = rng:NextNumber(3, 9)
-		local centre = from + dir * (along + w / 2) + out * 0.6 - Vector3.new(0, h / 2, 0)
-		local size = if math.abs(dir.X) > 0.5 then Vector3.new(w, h, 1.4) else Vector3.new(1.4, h, w)
+	while along < length - 4 * k do
+		local w = rng:NextNumber(5, 9) * k
+		local h = rng:NextNumber(3, 9) * k
+		local centre = from + dir * (along + w / 2) + out * 0.6 * k - Vector3.new(0, h / 2, 0)
+		local size = if math.abs(dir.X) > 0.5 then Vector3.new(w, h, 1.4 * k) else Vector3.new(1.4 * k, h, w)
 		local p = Parts.part(parent, "GrassDrip", size, CFrame.new(centre), grass)
 		p.CanCollide = false
-		along += w + rng:NextNumber(3, 10)
+		along += w + rng:NextNumber(3, 10) * k
 	end
 end
 
@@ -128,7 +160,8 @@ end
 
 -- Sign board with a darker border plate behind it. cf faces the board's front (-Z) toward the reader.
 function Parts.sign(parent: Instance, name: string, size: Vector3, cf: CFrame, text: string, bg: Color3, textColor: Color3?): Part
-	Parts.part(parent, name .. "Border", size + Vector3.new(1.6, 1.6, -0.4), cf * CFrame.new(0, 0, 0.5), bg:Lerp(Color3.new(0, 0, 0), 0.45))
+	local border = math.min(1.6, math.min(size.X, size.Y) * 0.2)
+	Parts.part(parent, name .. "Border", size + Vector3.new(border, border, -size.Z * 0.3), cf * CFrame.new(0, 0, size.Z * 0.35), bg:Lerp(Color3.new(0, 0, 0), 0.45))
 	local board = Parts.part(parent, name, size, cf, bg, Enum.Material.SmoothPlastic)
 	board.TopSurface = Enum.SurfaceType.Smooth
 	Parts.label(board, text, textColor)

@@ -113,21 +113,20 @@ end
 
 -- Structures --------------------------------------------------------------
 
--- Toy fence from a to b (ground points): posts plus two long rails.
-function Props.Fence(parent: Instance, a: Vector3, b: Vector3, height: number, wood: Color3, post: Color3)
+-- Low toy fence from a to b (ground points): posts every `spacing` studs plus one rail.
+function Props.Fence(parent: Instance, a: Vector3, b: Vector3, height: number, spacing: number, wood: Color3, post: Color3)
 	local delta = b - a
 	local length = delta.Magnitude
 	local dir = delta.Unit
 	local look = CFrame.lookAt(a, b) -- -Z along the fence
-	local posts = math.max(1, math.ceil(length / 14))
+	local posts = math.max(1, math.ceil(length / spacing))
+	local postW = math.max(0.6, height * 0.5)
 	for i = 0, posts do
 		local p = a + dir * (length * i / posts)
-		Parts.part(parent, "Post", Vector3.new(2.4, height + 1.5, 2.4), CFrame.new(p + Vector3.new(0, (height + 1.5) / 2, 0)) * look.Rotation, post)
+		Parts.part(parent, "Post", Vector3.new(postW, height + 0.3, postW), CFrame.new(p + Vector3.new(0, (height + 0.3) / 2, 0)) * look.Rotation, post)
 	end
-	for _, h in { height * 0.45, height * 0.9 } do
-		local mid = a + delta / 2 + Vector3.new(0, h, 0)
-		Parts.part(parent, "Rail", Vector3.new(1.2, 1.6, length), CFrame.new(mid) * look.Rotation, wood)
-	end
+	local mid = a + delta / 2 + Vector3.new(0, height * 0.65, 0)
+	Parts.part(parent, "Rail", Vector3.new(postW * 0.6, height * 0.35, length), CFrame.new(mid) * look.Rotation, wood)
 end
 
 -- Striped awning roof (alternating colours) centred on cf.

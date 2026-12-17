@@ -1,6 +1,6 @@
 --!strict
--- Throw corridor: 22 biomes x 3 zones along +Z. Each zone: checker floor, a grass ledge
--- and a tall dirt wall on both sides, a zone sign and biome decorations on the wall tops,
+-- Throw valley below the plateau cliff: 22 biomes x 3 zones along +Z. Each zone: checker
+-- floor at Corridor.FloorY, a grass ledge and a dirt wall on both sides, a zone sign and biome decorations on the wall tops,
 -- ledges and floor edges. Each biome starts with a big arch. The first
 -- Corridor.DetailedBiomes biomes get denser decoration and hanging grass.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,56 +21,65 @@ local function lighten(c: Color3, t: number): Color3
 end
 
 local function buildZone(parent: Instance, zone: any, biome: any, rng: Random)
-	local walls = WorldConfig.Walls
-	local half = WorldConfig.Corridor.Width / 2
+	local c = WorldConfig.Corridor
+	local cap = WorldConfig.Walls.CapHeight
+	local half = c.Width / 2
+	local floorY = c.FloorY
 	local z0 = WorldConfig.ThrowOriginZ + zone.StartDistance
 	local z1 = WorldConfig.ThrowOriginZ + zone.EndDistance
 	local ground = lighten(hex(biome.GroundColor), (zone.ZoneInBiome - 1) * 0.08)
 	local accent, dirt = hex(biome.AccentColor), hex(biome.WallColor)
-	local detailed = biome.Index <= WorldConfig.Corridor.DetailedBiomes
+	local detailed = biome.Index <= c.DetailedBiomes
 	local colors = { Main = hex(biome.GroundColor):Lerp(Color3.new(0, 0, 0), 0.15), Accent = accent, Dark = lighten(dirt, 0.25) }
 	local kinds = WorldConfig.BiomeProps[biome.Index]
+	local ps = c.PropScale
 
 	local folder = Parts.folder(parent, "Zone" .. zone.Index)
-	local c = WorldConfig.Corridor
-	Parts.checker(folder, -half, z0, half, z1, 0, c.CheckerTileX, c.CheckerTileZ, ground, ground:Lerp(Color3.new(0, 0, 0), 0.1))
+	Parts.checker(folder, -half, z0, half, z1, floorY, c.CheckerTileX, c.CheckerTileZ, ground, ground:Lerp(Color3.new(0, 0, 0), 0.1))
 	folder:SetAttribute("ZoneIndex", zone.Index)
 
-	local ledgeTop = walls.LedgeHeight + walls.CapHeight
-	local wallTop = walls.Height + walls.CapHeight
+	-- Valley walls: a grass ledge, then a dirt wall whose top is level with the plateau walls.
+	local ledgeTop = floorY + c.LedgeHeight
+	local wallTop = WorldConfig.Walls.Height
 	for _, side in { -1, 1 } do
-		local inner, mid, outer = side * half, side * (half + walls.LedgeWidth), side * (half + walls.LedgeWidth + walls.Thickness)
-		Parts.wall(folder, math.min(inner, mid), z0, math.max(inner, mid), z1, walls.LedgeHeight, dirt, ground)
-		Parts.wall(folder, math.min(mid, outer), z0, math.max(mid, outer), z1, walls.Height, dirt, ground)
+		local inner, mid, outer = side * half, side * (half + c.LedgeWidth), side * (half + c.LedgeWidth + c.WallThickness)
+		Parts.wall(folder, math.min(inner, mid), z0, math.max(inner, mid), z1, floorY - 4, ledgeTop, dirt, ground)
+		Parts.wall(folder, math.min(mid, outer), z0, math.max(mid, outer), z1, floorY - 4, wallTop, dirt, ground)
 		if detailed then
-			Parts.drips(folder, Vector3.new(mid, wallTop, z0), Vector3.new(mid, wallTop, z1), Vector3.new(-side, 0, 0), ground, rng)
+			Parts.drips(folder, Vector3.new(mid, wallTop + cap, z0), Vector3.new(mid, wallTop + cap, z1), Vector3.new(-side, 0, 0), ground, rng, c.DripScale)
 		end
 
-		-- Decorations: wall top (big), ledge (small), floor edge (medium).
+		-- Decorations: wall top, ledge, floor edge (sized against a 5.5-stud character).
 		local count = if detailed then 3 else 2
 		for _ = 1, count do
 			local kind = kinds[rng:NextInteger(1, #kinds)]
-			Props.place(kind, folder, CFrame.new((mid + outer) / 2, wallTop, rng:NextNumber(z0 + 10, z1 - 10)), rng:NextNumber(1.2, 1.8), colors)
+			Props.place(kind, folder, CFrame.new((mid + outer) / 2, wallTop + cap, rng:NextNumber(z0 + 10, z1 - 10)), rng:NextNumber(ps.Wall[1], ps.Wall[2]), colors)
 		end
-		Props.place(kinds[#kinds], folder, CFrame.new((inner + mid) / 2, ledgeTop, rng:NextNumber(z0 + 10, z1 - 10)), 0.7, colors)
+		Props.place(kinds[#kinds], folder, CFrame.new((inner + mid) / 2, ledgeTop + cap, rng:NextNumber(z0 + 10, z1 - 10)), ps.Ledge, colors)
 		if detailed then
-			Props.place(kinds[1], folder, CFrame.new(side * (half - 14), 0, rng:NextNumber(z0 + 15, z1 - 15)), rng:NextNumber(0.9, 1.2), colors)
+			Props.place(kinds[1], folder, CFrame.new(side * (half - 6), floorY, rng:NextNumber(z0 + 15, z1 - 15)), rng:NextNumber(ps.Floor[1], ps.Floor[2]), colors)
 		end
 	end
 
-	-- Zone sign on the left ledge (+X), facing the player looking down the corridor.
-	Parts.sign(folder, "ZoneSign", Vector3.new(14, 7, 1), CFrame.new(half + walls.LedgeWidth / 2, ledgeTop + 6, z0 + 3), string.format("ZONE %d\nLvl %d+", zone.Index, zone.RequiredLevel), accent:Lerp(Color3.new(0, 0, 0), 0.3))
+	-- Zone sign on the left ledge (+X), facing the player looking down the valley.
+	Parts.sign(folder, "ZoneSign", Vector3.new(7, 3.5, 0.5), CFrame.new(half + c.LedgeWidth / 2, ledgeTop + cap + 3, z0 + 2), string.format("ZONE %d\nLvl %d+", zone.Index, zone.RequiredLevel), accent:Lerp(Color3.new(0, 0, 0), 0.3))
 end
 
 local function buildArch(parent: Instance, biome: any, startZ: number)
-	local half = WorldConfig.Corridor.Width / 2
+	local c = WorldConfig.Corridor
+	local half = c.Width / 2
+	local floorY = c.FloorY
+	local top = floorY + c.ArchHeight
 	local accent = hex(biome.AccentColor)
 	local z = startZ + 20
 	for _, side in { -1, 1 } do
-		Parts.box(parent, "ArchPillar", Vector3.new(side * (half - 12), 0, z - 5), Vector3.new(side * (half - 2), 62, z + 5), accent)
+		Parts.box(parent, "ArchPillar", Vector3.new(side * (half - 4), floorY, z - 1.5), Vector3.new(side * (half - 1), top, z + 1.5), accent)
 	end
-	Parts.box(parent, "ArchBeam", Vector3.new(-half, 62, z - 6), Vector3.new(half, 68, z + 6), accent:Lerp(Color3.new(0, 0, 0), 0.25))
-	Parts.sign(parent, "BiomeSign", Vector3.new(half * 2 - 40, 18, 2), CFrame.new(0, 52, z - 6.5), string.format("%d. %s", biome.Index, string.upper(biome.Name)), accent:Lerp(Color3.new(0, 0, 0), 0.2))
+	Parts.box(parent, "ArchBeam", Vector3.new(-half, top, z - 2), Vector3.new(half, top + 2.5, z + 2), accent:Lerp(Color3.new(0, 0, 0), 0.25))
+	if biome.Index <= c.DetailedBiomes then
+		Parts.bigStuds(parent, -half, z - 2, half, z + 2, top + 2.5, accent)
+	end
+	Parts.sign(parent, "BiomeSign", Vector3.new(half, 6, 0.8), CFrame.new(0, top - 3.5, z - 2.5), string.format("%d. %s", biome.Index, string.upper(biome.Name)), accent:Lerp(Color3.new(0, 0, 0), 0.2))
 end
 
 function BiomeBuilder.build(world: Instance)

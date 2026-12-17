@@ -292,15 +292,30 @@ test("throw zone membership", function()
 end)
 
 test("world layout fits together", function()
-	local hub, plot, corridor, zone = WorldConfig.Hub, WorldConfig.Plot, WorldConfig.Corridor, WorldConfig.ThrowZone
-	local row = plot.Count * plot.Size + (plot.Count - 1) * plot.Gap
+	local hub, plot, corridor, zone, walls = WorldConfig.Hub, WorldConfig.Plot, WorldConfig.Corridor, WorldConfig.ThrowZone, WorldConfig.Walls
+	local row = plot.Count * plot.Width + (plot.Count - 1) * plot.Gap
 	assert(plot.Count == 6, "six labs")
-	assert(row <= hub.Width - 2 * WorldConfig.Walls.LedgeWidth, "lab row fits between the side ledges")
-	assert(plot.CenterZ - plot.Size / 2 >= WorldConfig.Walls.LedgeWidth, "labs clear the back ledge")
-	assert(plot.CenterZ + plot.Size / 2 < WorldConfig.SpawnZ and WorldConfig.SpawnZ < zone.ZMin, "labs, common area, then throw zone")
-	assert(corridor.Width < hub.Width, "corridor narrower than the hub")
-	assert(zone.Width <= corridor.Width, "throw zone fits the corridor mouth")
-	assert(zone.ZMax == WorldConfig.ThrowOriginZ and zone.ZMax == hub.Depth, "zone ends at the corridor start")
+	assert(row <= hub.Width - 2 * walls.LedgeWidth, "lab row fits between the side ledges")
+	assert(plot.BackZ >= walls.LedgeWidth, "labs clear the back ledge")
+	local front = plot.BackZ + plot.Depth
+	local stand = front + math.max(plot.Bar.OffsetZ, plot.Shop.OffsetZ) + 3
+	assert(stand < WorldConfig.SpawnZ and WorldConfig.SpawnZ < zone.ZMin, "labs, bar/shop, common area, then throw zone")
+	assert(plot.Bar.OffsetX - plot.Bar.Width / 2 > plot.EntranceWidth / 2 + 1, "bar clears the entrance")
+	assert(-plot.Shop.OffsetX - plot.Shop.Width / 2 > plot.EntranceWidth / 2 + 1, "shop clears the entrance")
+	assert(plot.Bar.OffsetX + plot.Bar.Width < plot.Width / 2 + plot.Gap + plot.Width / 2 + plot.Shop.OffsetX - plot.Shop.Width / 2, "bar and the next lab's shop do not overlap")
+	assert(plot.Bar.Height >= 7 and plot.Bar.Height <= 9, "pull-up bar is jump-reachable for R15")
+	assert(plot.FenceHeight <= 2, "fence about knee high")
+	assert(plot.Sign.Bottom > 5.5, "owner sign above head height")
+	local outer = corridor.Width / 2 + corridor.LedgeWidth + corridor.WallThickness
+	assert(outer < hub.Width / 2, "valley walls fit inside the plateau front")
+	assert(zone.Width / 2 + zone.ServerPadding < corridor.Width / 2, "throw zone fits the valley mouth")
+	assert(zone.ZMax == WorldConfig.ThrowOriginZ and zone.ZMax == hub.Depth, "zone ends at the cliff edge")
+	assert(corridor.FloorY < 0, "valley lies below the plateau")
+	assert(zone.LandingSpreadX < corridor.Width / 2, "capsules land on the valley floor")
+	local stairsEnd = zone.Width / 2 + corridor.Stairs.GapFromZone + (-corridor.FloorY - 1) * corridor.Stairs.Run
+	assert(stairsEnd <= corridor.Width / 2, "stairs fit the valley floor")
+	local lbLeft = WorldConfig.Leaderboards.X - 1.5 * WorldConfig.Leaderboards.Width - WorldConfig.Leaderboards.Gap
+	assert(lbLeft > zone.Width / 2 + zone.ServerPadding, "leaderboards stay clear of the throw zone")
 	assert(#WorldConfig.PlotColors >= plot.Count, "a colour per lab")
 	for _, biome in BiomeConfig.List do
 		assert(#WorldConfig.BiomeProps[biome.Index] > 0, "props for " .. biome.Id)

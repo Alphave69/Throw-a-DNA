@@ -82,7 +82,9 @@ local function throw()
 
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local from = if root then root.Position + Vector3.new(0, 4, 0) else Vector3.new(0, 6, WorldConfig.ThrowZone.ZMax)
-	local ground = Vector3.new((math.random() - 0.5) * 80, 0, WorldConfig.ThrowOriginZ + r.Distance)
+	-- Lands on the valley floor below the plateau cliff.
+	local spread = WorldConfig.ThrowZone.LandingSpreadX
+	local ground = Vector3.new((math.random() * 2 - 1) * spread, WorldConfig.Corridor.FloorY, WorldConfig.ThrowOriginZ + r.Distance)
 	local state = UIController.State
 	local capsuleDef = CapsuleConfig.ById[if state then state.EquippedCapsule else CapsuleConfig.Default]
 
