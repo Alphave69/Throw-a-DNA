@@ -53,6 +53,18 @@ git checkout claude/gallant-bell-mzfp0m
 rokit install
 ```
 
+**Если Rokit падает с ошибкой (Windows):** Rokit не обязателен — для игры нужен только Rojo. Скачать его прямо в папку проекта (PowerShell, в корне репозитория):
+
+```powershell
+Invoke-WebRequest https://github.com/rojo-rbx/rojo/releases/download/v7.4.4/rojo-7.4.4-windows-x86_64.zip -OutFile rojo.zip
+```
+
+```powershell
+Expand-Archive rojo.zip -DestinationPath tools -Force
+```
+
+Дальше во всех командах вместо `rojo` писать `.\tools\rojo.exe` (папка `tools/` в `.gitignore`).
+
 **3. Один раз: установить плагин Rojo в Studio** (Studio должна быть закрыта; либо поставить плагин «Rojo» из Creator Store):
 
 ```bash
