@@ -11,8 +11,9 @@ import numpy as np
 from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "lib"))
-import mutantkit as mk  # noqa: E402
+sys.path[:0] = [os.path.join(HERE, "..", "..", "lib"), HERE]
+import mutantkit as mk
+import anim  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 QUICK = "--quick" in ARGS
@@ -42,6 +43,7 @@ C = {
 
 # --- body ------------------------------------------------------------------------------------------
 CY, CZ = 0.15, 1.2  # body centre (x = 0)
+LIFT = 0.2  # 1.3.4: everything above the legs sits this much higher, so the paws show under the leaves
 
 
 def body_point(th, ph):
@@ -138,19 +140,70 @@ def build_leaves(kit, bvh, rng):
             idx += 1
             a = az + rng.uniform(-5, 5)
             back = (1 - math.cos(math.radians(a))) / 2
-            p, n = ring_point(bvh, a, z + zb * back + rng.uniform(-0.04, 0.04))
-            down = np.array([0, 0, -1.0])
-            t = mk.unit(down - n * np.dot(down, n))
-            al = math.radians(flare + rng.uniform(-6, 6))
-            d = mk.unit(t * math.cos(al) + n * math.sin(al))
-            d = mk.rotate(d, n, rng.uniform(-10, 10))  # leaves do not all hang straight down
+            zr = z + zb * back + rng.uniform(-0.04, 0.04)
+            fl, spin = flare + rng.uniform(-6, 6), rng.uniform(-10, 10)
             L = length * rng.uniform(0.9, 1.08)
             W = width * rng.uniform(0.92, 1.06)
             # leaves beside the face turn their top toward the front, like petals around it
             roll = 38 * (1 - back) * math.copysign(1, math.sin(math.radians(a))) + rng.uniform(-6, 6)
-            fr = mk.frame(p - n * 0.05 - d * 0.08, d, mk.rotate(n, d, roll))
-            kit.add_leaf(fr, L, W, 0.05, bone, LEAF, idx + ring_no * 100, nu=9, nv=3, curl=curl,
-                         droop=0.0, cup=-0.06, shape=0.6, wave=0.03, seed=idx)
+            # a leaf that would cut a leg moves along the ring, opens outward or turns aside, as little as possible
+            tries = sorted(((da, df, ds) for da in (0, -6, 6, -12, 12, -18, 18) for df in (0, 5, 10, 15, 20, 25)
+                            for ds in (0, -8, 8, -16, 16, -24, 24)), key=lambda c: abs(c[0]) + c[1] + abs(c[2]) * 0.6)
+            for da, df, ds in tries:
+                p, n = ring_point(bvh, a + da, zr)
+                down = np.array([0, 0, -1.0])
+                t = mk.unit(down - n * np.dot(down, n))
+                d = mk.unit(t * math.cos(math.radians(fl + df)) + n * math.sin(math.radians(fl + df)))
+                d = mk.rotate(d, n, spin + ds)  # leaves do not all hang straight down
+                fr = mk.frame(p - n * 0.05 - d * 0.08, d, mk.rotate(n, d, roll))
+                args = (fr, L, W, 0.05, bone, LEAF, idx + ring_no * 100)
+                kw = dict(nu=9, nv=3, curl=curl, droop=0.0, cup=-0.06, shape=0.6, wave=0.03, seed=idx)
+                probe = mk.Kit()
+                probe.add_leaf(*args, **kw)
+                if not hits_legs(surface_samples(probe), bvh):
+                    break
+            else:
+                raise AssertionError(f"leaf {idx} cannot clear the legs")
+            kit.add_leaf(*args, **kw)
+
+
+LEG_PROF = [(0, 0.0), (0.16, 0.0), (0.25, 0.03), (0.3, 0.1), (0.29, 0.18), (0.23, 0.3), (0.17, 0.45 + LIFT * 0.5),
+            (0.15, 0.7 + LIFT), (0.14, 0.92 + LIFT), (0, 0.95 + LIFT)]  # chubby paw: (radius, height), revolved
+LEG_TOP = 0.95 + LIFT
+STRIDE, STEP_LIFT, CLEAR = 0.44, 0.2, 0.05  # walk sweep: Sproutling.Walk Stride 0.36, Lift 0.16 studs in design units; margin
+JOINT = 0.06  # contacts this close to the body surface sit in the shadowed joint under the leaves
+
+
+def surface_samples(kit, k=4):
+    """Points spread over every face (the leaf grid is coarse: a leg can pass between its vertices)."""
+    V = np.array(kit.V)
+    w = np.array([(i / k, j / k) for i in range(k + 1) for j in range(k + 1 - i)])
+    pts = []
+    for f in kit.F:
+        for a, b, c in ((f[0], f[i], f[i + 1]) for i in range(1, len(f) - 1)):
+            pts.append(V[a] + w[:, :1] * (V[b] - V[a]) + w[:, 1:] * (V[c] - V[a]))
+    return np.vstack(pts)
+
+
+def hits_legs(V, bvh):
+    """True if a leaf's visible part (outside the body) enters the room a leg sweeps while walking:
+    the leg's radius at that height (also lifted by a step), swinging along Y less near its top pivot."""
+    V = V[V[:, 2] < 0.9]  # below the body's underside (before LIFT)
+    out = np.array([np.dot(v - np.array(loc), nrm) > JOINT for v in V for loc, nrm, _, _ in [bvh.find_nearest(v)]], bool)
+    V = V[out] if len(V) else V  # the sunk root and the shadowed leg joint under the body do not count
+    if not len(V):
+        return False
+    h = V[:, 2] + LIFT  # height above the ground
+    hs, rs = [p[1] for p in LEG_PROF[1:]], [p[0] for p in LEG_PROF[1:]]
+    r = np.maximum(np.interp(h, hs, rs), np.interp(h - STEP_LIFT, hs, rs, left=rs[0])) + CLEAR
+    sweep = STRIDE / 2 * np.clip((LEG_TOP - h) / LEG_TOP, 0, 1)
+    lean = math.sin(math.radians(LEG_TILT)) * h  # legs splay outward toward the top
+    for x, y in LEGS.values():
+        dx = V[:, 0] - x - math.copysign(1, x) * lean
+        dy = np.maximum(0, np.abs(V[:, 1] - y) - sweep)
+        if (dx * dx + dy * dy < r * r).any():
+            return True
+    return False
 
 
 def build_crown(kit, bvh):
@@ -194,16 +247,16 @@ def build_eyes(kit, bvh):
     return out
 
 
-LEGS = {"Leg.FL": (-0.5, -0.16), "Leg.FR": (0.5, -0.16), "Leg.BL": (-0.58, 0.78), "Leg.BR": (0.58, 0.78)}
+LEG_TILT = 6  # degrees, splayed outward at the top
+LEGS = {"Leg.FL": (-0.36, -0.2), "Leg.FR": (0.36, -0.2), "Leg.BL": (-0.42, 0.62), "Leg.BR": (0.42, 0.62)}
 
 
 def build_legs(kit):
     # chubby paw: round sole, widest at the toes, slimmer ankle, then into the body
-    prof = [(0, 0.0), (0.16, 0.0), (0.25, 0.03), (0.3, 0.1), (0.29, 0.18), (0.24, 0.3), (0.21, 0.45), (0.21, 0.7), (0.19, 0.92), (0, 0.95)]
     for i, (bone, (x, y)) in enumerate(LEGS.items()):
-        tilt = math.radians(6 if x > 0 else -6)
+        tilt = math.radians(LEG_TILT if x > 0 else -LEG_TILT)
         R = np.array([[math.cos(tilt), 0, math.sin(tilt)], [0, 1, 0], [-math.sin(tilt), 0, math.cos(tilt)]])
-        base = kit.add_revolve(prof, (x, y, 0.0), bone, LEG, idx=i, sides=14, axis_tilt=R)
+        base = kit.add_revolve(LEG_PROF, (x, y, 0.0), bone, LEG, idx=i, sides=14, axis_tilt=R)
         # eu = angle around the leg from its front (-Y), for the toe grooves
         n = len(kit.V) - base
         for k in range(n):
@@ -225,6 +278,7 @@ def mix(a, b, t):
 def paint(s):
     n = len(s["x"])
     x, y, z, part, idx = s["x"] / SCALE[0], s["y"] / SCALE[0], s["z"] / SCALE[0], s["part"], s["idx"]
+    z = np.where(part == LEG, z, z - LIFT)  # design heights below are from before the lift
     lu, lv, side, eu, ev = s["lu"], s["lv"], s["side"], s["eu"], s["ev"]
     col = np.tile(C["body"], (n, 1))
 
@@ -311,7 +365,8 @@ def bones(crown, buds_eyes):
         b.append((name, tuple(h), tuple(t), parent))
     for name, (x, y) in LEGS.items():
         b.append((name, (x, y, 0.85), (x, y, 0.08), "Body"))
-    k = SCALE[0]
+    k, up = SCALE[0], np.array([0, 0, LIFT])
+    b = [(nm, h if nm == "Root" else tuple(np.array(h) + up), t if nm == "Root" else tuple(np.array(t) + up), par) for nm, h, t, par in b]
     return [(nm, tuple(np.array(h) * k), tuple(np.array(t) * k), par) for nm, h, t, par in b]
 
 
@@ -323,9 +378,24 @@ def soft_head_weights(obj):
     gb, gh = obj.vertex_groups["Body"], obj.vertex_groups["Head"]
     for v in me.vertices:
         if part[v.index] == BODY:
-            w = float(smoothstep(1.3, 1.8, np.array(v.co.z) / SCALE[0]))
+            w = float(smoothstep(1.3, 1.8, np.array(v.co.z) / SCALE[0] - LIFT))
             gh.add([v.index], w, "REPLACE")
             gb.add([v.index], 1 - w, "REPLACE")
+
+
+def check_motion(obj, rig, acts):
+    """Paws must not cut through leaves in any action (every 2nd frame), and nothing may go below the floor."""
+    worst = {}
+    for act in acts:
+        mk.set_action(rig, act)
+        hits = 0
+        for f in range(int(act.frame_start), int(act.frame_end) + 1, 2):
+            bpy.context.scene.frame_set(f)
+            hits += mk.part_overlaps(obj, "part", {LEG}, {LEAF, CROWN}, hide_in={BODY}, margin=JOINT)
+        worst[act.name] = hits
+    print("[Sproutling] paw/leaf triangle overlaps per action:", worst)
+    bad = {k: v for k, v in worst.items() if v}
+    assert not bad, f"paws cut through leaves: {bad}"
 
 
 def main():
@@ -336,6 +406,9 @@ def main():
     build_leaves(kit, bvh, rng)
     crown, crown_bones = build_crown(kit, bvh)
     eye_bones = build_eyes(kit, bvh)
+    V = np.array(kit.V)
+    V[:, 2] += LIFT
+    kit.V = V.tolist()
     build_legs(kit)
     V = np.array(kit.V)
     SCALE[0] = HEIGHT / V[:, 2].max()
@@ -362,6 +435,12 @@ def main():
 
     rig = mk.armature(obj, bones(crown, {**crown_bones, **eye_bones}), "SproutlingRig")
     soft_head_weights(obj)
+    acts = mk.bake_actions(rig, anim.actions(rig))
+    check_motion(obj, rig, acts)
+    for act in acts:
+        mk.export_anim_fbx(os.path.join(OUT, "animations", f"Sproutling_{act.name}.fbx"), rig, act)
+    mk.set_action(rig, acts[0])  # the .blend opens on Idle
+    bpy.context.scene.frame_set(0)
     info = mk.stats(obj)
     info["bones"] = len(rig.data.bones)
     info["height"] = max(v.co.z for v in obj.data.vertices)

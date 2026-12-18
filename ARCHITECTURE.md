@@ -12,6 +12,8 @@ src/shared/   -> ReplicatedStorage.Shared
   MutantVisuals.luau         сборка модели мутанта: авторская (Baby Slime) или заглушка архетипа (только Roblox)
   CreatureMesh.luau          чистая сетка тела-капли (вершины, нормали, треугольники) и поверхность лица
   (вне Rojo) blender/           конвейер моделей: mutantkit.py + mutants/<имя>/build.py -> assets/mutants/<Имя>/ (.blend, .fbx, текстура, рендеры)
+                                 Sproutling: один скинованный меш + 14 костей + 9 анимаций; Baby Slime: 15 мешей-ролей SlimeRig без текстур (цвет/прозрачность/Neon — в Roblox).
+                                 В игру ещё не подключены: шаблоны .rbxm после утверждения и импорта в Studio.
   LeafMesh.luau              чистая геометрия листьев (изогнутые оболочки, прожилки, трубки)
   SproutShape.luau           чистая раскладка Sproutling: тело, лицо, листья, лапы, сетки по цветам
   SproutAnim.luau            чистая математика анимаций Sproutling: походка, взгляд, веки, смешивание эмоций

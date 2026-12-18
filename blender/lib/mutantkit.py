@@ -386,6 +386,8 @@ def armature(obj, bones, name="Rig"):
     for bname, head, tail, parent in bones:
         b = eb.new(bname)
         b.head, b.tail = head, tail
+        if abs((b.tail - b.head).normalized().z) < 0.9:
+            b.align_roll((0, 0, 1))  # local Z up for sideways bones (eye blink scales local Z)
         if parent:
             b.parent = eb[parent]
     bpy.ops.object.mode_set(mode="OBJECT")
@@ -495,3 +497,110 @@ def stats(obj):
     me = obj.data
     me.calc_loop_triangles()
     return {"vertices": len(me.vertices), "triangles": len(me.loop_triangles), "materials": len(me.materials)}
+
+
+# --- animation ------------------------------------------------------------------------------------
+# A pose is {bone: (delta, local_scale)}: delta is a 4x4 in armature space relative to the parent's
+# motion (made with pose_delta, pivot = the bone's rest head), local_scale scales along the bone's
+# own axes (None = 1). Roblox bones cannot scale: keep scale for the eyes only (blink/squint), the
+# game does those with part sizes.
+
+def pose_delta(pivot, rot=(0, 0, 0), move=(0, 0, 0)):
+    """Rotate about pivot (Euler XYZ degrees, armature axes), then move."""
+    from mathutils import Euler, Matrix, Vector
+    p = Vector(pivot)
+    R = Euler([math.radians(a) for a in rot], "XYZ").to_matrix().to_4x4()
+    return Matrix.Translation(Vector(move)) @ Matrix.Translation(p) @ R @ Matrix.Translation(-p)
+
+
+def rest_heads(rig):
+    return {b.name: tuple(b.head_local) for b in rig.data.bones}
+
+
+def bake_actions(rig, actions, fps=30):
+    """actions: {name: (seconds, fn(t) -> pose)}. One Action per entry with a key on every frame
+    (smooth enough at 30 fps, and the curves need no hand-tuned handles)."""
+    from mathutils import Matrix
+    scene = bpy.context.scene
+    scene.render.fps = fps
+    rig.animation_data_create()
+    rest = {b.name: b.matrix_local.copy() for b in rig.data.bones}
+    for pb in rig.pose.bones:
+        pb.rotation_mode = "QUATERNION"
+    made = []
+    for name, (secs, fn) in actions.items():
+        act = bpy.data.actions.new(name)
+        act.use_fake_user = True
+        rig.animation_data.action = act
+        n = max(1, round(secs * fps))
+        for f in range(n + 1):
+            pose = fn(f / fps)
+            for pb in rig.pose.bones:
+                d, s = pose.get(pb.name, (None, None))
+                R = rest[pb.name]
+                basis = R.inverted() @ d @ R if d is not None else Matrix.Identity(4)
+                loc, q, sc = basis.decompose()
+                pb.location, pb.rotation_quaternion = loc, q
+                pb.scale = s if s is not None else (1, 1, 1)
+                for path in ("location", "rotation_quaternion", "scale"):
+                    pb.keyframe_insert(path, frame=f)
+        act.use_frame_range = True
+        act.frame_start, act.frame_end = 0, n
+        made.append(act)
+    return made
+
+
+def set_action(rig, act):
+    rig.animation_data.action = act
+    bpy.context.scene.frame_start, bpy.context.scene.frame_end = int(act.frame_start), int(act.frame_end)
+
+
+def export_anim_fbx(path, rig, act):
+    """Armature-only FBX with one take, for Roblox's Animation Editor (Import > From FBX Animation)."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    set_action(rig, act)
+    for o in bpy.context.scene.objects:
+        o.select_set(o is rig)
+    bpy.ops.export_scene.fbx(
+        filepath=path, use_selection=True, object_types={"ARMATURE"},
+        axis_forward="Z", axis_up="Y", apply_unit_scale=True, add_leaf_bones=False,
+        bake_anim=True, bake_anim_use_all_actions=False, bake_anim_use_nla_strips=False,
+        bake_anim_force_startend_keying=True, bake_anim_simplify_factor=0.0,
+    )
+
+
+def part_overlaps(obj, part_attr, a_parts, b_parts, hide_in=None, margin=0.0):
+    """Triangle pairs where parts a touch parts b in the evaluated (posed) mesh. With hide_in (a set
+    of parts, e.g. the body), contacts buried inside those parts are not counted: leaf roots and leg
+    tops are sunk into the body on purpose. margin: contacts closer than this to the hiding part's
+    surface also do not count (the shadowed joint where a leg enters the body under the leaves)."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = obj.evaluated_get(dg)
+    me = ev.to_mesh()
+    me.calc_loop_triangles()
+    part = np.zeros(len(me.vertices), np.float32)
+    me.attributes[part_attr].data.foreach_get("value", part)
+    verts = [v.co.copy() for v in me.vertices]
+    ta, tb, th = [], [], []
+    for t in me.loop_triangles:
+        p = int(round(part[t.vertices[0]]))
+        if p in a_parts:
+            ta.append(tuple(t.vertices))
+        elif p in b_parts:
+            tb.append(tuple(t.vertices))
+        if hide_in and p in hide_in:
+            th.append(tuple(t.vertices))
+    ev.to_mesh_clear()
+    pairs = BVHTree.FromPolygons(verts, ta).overlap(BVHTree.FromPolygons(verts, tb))
+    if not hide_in:
+        return len(pairs)
+    hide = BVHTree.FromPolygons(verts, th)
+    n = 0
+    for i, j in pairs:
+        c = sum((verts[v] for v in ta[i] + tb[j]), Vector()) / 6
+        loc, nrm, _, _ = hide.find_nearest(c)
+        if loc is None or (c - loc).dot(nrm) > margin:  # clear of the hiding part: visible contact
+            n += 1
+    return n
