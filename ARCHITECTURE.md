@@ -11,6 +11,7 @@ src/shared/   -> ReplicatedStorage.Shared
   Format.luau                1234 -> "1.23K"
   MutantVisuals.luau         сборка модели мутанта: авторская (Baby Slime) или заглушка архетипа (только Roblox)
   CreatureMesh.luau          чистая сетка тела-капли (вершины, нормали, треугольники) и поверхность лица
+  (вне Rojo) blender/           конвейер моделей: mutantkit.py + mutants/<имя>/build.py -> assets/mutants/<Имя>/ (.blend, .fbx, текстура, рендеры)
   LeafMesh.luau              чистая геометрия листьев (изогнутые оболочки, прожилки, трубки)
   SproutShape.luau           чистая раскладка Sproutling: тело, лицо, листья, лапы, сетки по цветам
   SproutAnim.luau            чистая математика анимаций Sproutling: походка, взгляд, веки, смешивание эмоций
