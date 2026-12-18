@@ -9,3 +9,4 @@ roblox.yml
 tools/
 rojo.zip
 *.blend1
+__pycache__/

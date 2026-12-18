@@ -33,7 +33,7 @@ Windows (PowerShell, from the repo folder):
 
 Directly: `blender --background --factory-startup --python blender/mutants/sproutling/build.py -- [--quick] [--no-render]`.
 
-Without a Blender install (Linux/CI): `python3.11 -m venv venv && venv/bin/pip install "bpy==4.5.*"`, then `venv/bin/python blender/mutants/sproutling/build.py`. This is how the files in `assets/mutants/` were produced (Blender 4.5.18 LTS as a Python module). EEVEE needs a GPU/OpenGL there, so renders use Cycles on the CPU.
+Without a Blender install (Linux/CI): `python3.11 -m venv venv && venv/bin/pip install "bpy==4.5.*"`, then `venv/bin/python blender/mutants/sproutling/build.py`. This is how the files in `assets/mutants/` were produced (Blender 4.5.18 LTS as a Python module); the Sproutling build also runs unchanged on `bpy==5.3.1` (Python 3.13), the version of the Steam install the self-test passed on. EEVEE needs a GPU/OpenGL there, so renders use Cycles on the CPU.
 
 ## How a model is made (standard for every mutant)
 
