@@ -28,12 +28,13 @@ function Find-Blender {
             $libs += $m.Groups[1].Value -replace '\\\\', '\'
         }
     }
-    foreach ($lib in $libs) { $candidates += Join-Path $lib "steamapps\common\Blender\blender.exe" }
+    # plain strings: Join-Path throws for a library on a drive that is not connected now
+    foreach ($lib in $libs) { $candidates += "$($lib.TrimEnd('\'))\steamapps\common\Blender\blender.exe" }
     # Regular installer and PATH
     $candidates += Get-ChildItem "C:\Program Files\Blender Foundation\*\blender.exe" -ErrorAction SilentlyContinue | ForEach-Object FullName
     $cmd = Get-Command blender -ErrorAction SilentlyContinue
     if ($cmd) { $candidates += $cmd.Source }
-    foreach ($c in $candidates) { if ($c -and (Test-Path $c)) { return $c } }
+    foreach ($c in $candidates) { if ($c -and (Test-Path -LiteralPath $c -ErrorAction SilentlyContinue)) { return $c } }
     throw "blender.exe not found. Pass -Blender <path> or set BLENDER_EXE."
 }
 
