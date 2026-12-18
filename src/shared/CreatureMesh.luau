@@ -182,4 +182,12 @@ function CreatureMesh.inside(shape: any, k: number, x: number, y: number, z: num
 	return ((x - shape.Lean * s * s * k) / a) ^ 2 + (z / c) ^ 2 < 1
 end
 
+-- Horizontal cross-section at height y: half-width a (x), half-depth c (z) and centre x
+-- (the lean). For planting things (leaves) on the surface.
+function CreatureMesh.radii(shape: any, k: number, y: number): (number, number, number)
+	local u = solveU(shape, k, y)
+	local s, w = profile(shape, u)
+	return shape.Width / 2 * w * k, shape.Depth / 2 * w * k, shape.Lean * s * s * k
+end
+
 return CreatureMesh

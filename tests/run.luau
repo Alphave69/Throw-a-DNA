@@ -19,6 +19,9 @@ local WorldConfig = Shim.require(Shared.Config.WorldConfig)
 local CreatureConfig = Shim.require(Shared.Config.CreatureConfig)
 local CreatureAnim = Shim.require(Shared.CreatureAnim)
 local CreatureMesh = Shim.require(Shared.CreatureMesh)
+local SproutShape = Shim.require(Shared.SproutShape)
+local SproutAnim = Shim.require(Shared.SproutAnim)
+local LeafMesh = Shim.require(Shared.LeafMesh)
 
 local passed, failed = 0, 0
 local function test(name: string, fn: () -> ())
@@ -388,7 +391,7 @@ test("Baby Slime is the first biome's Common mutant, id unchanged", function()
 		assert(MutantConfig.ById[id], "mapped id exists: " .. id)
 		assert(CreatureConfig.Models[key], "model exists: " .. key)
 	end
-	assert(MutantConfig.ById.SproutValley_Hopper.Name == "Sprout Hopper", "other names untouched")
+	assert(MutantConfig.ById.SproutValley_Crawler.Name == "Sprout Crawler", "other names untouched")
 end)
 
 test("Baby Slime is 35-45% of an R15 character, top above the knees", function()
@@ -555,6 +558,129 @@ end)
 test("creature models pivot on the ground (no PrimaryPart)", function()
 	-- With a PrimaryPart, GetPivot/PivotTo use the body centre and the rig puts the face too low.
 	assert(not string.find(fs.readFile("src/shared/MutantVisuals.luau"), "PrimaryPart =", 1, true), "no PrimaryPart")
+end)
+
+-- Sproutling (Phase 1.3.3)
+local Sprout = CreatureConfig.Models.Sproutling
+
+test("Sproutling is the first biome's Uncommon mutant, id unchanged", function()
+	local def = MutantConfig.ById.SproutValley_Hopper
+	assert(def and def.Name == "Sproutling", "name")
+	assert(def.BiomeIndex == 1 and RarityConfig.List[def.RarityIndex].Id == "Uncommon", "biome 1, Uncommon")
+	assert(CreatureConfig.ByMutantId.SproutValley_Hopper == "Sproutling" and Sprout.Rig == "Sprout", "mapped to its rig")
+	assert(table.find(CreatureConfig.Preview.Models, "Sproutling") and table.find(CreatureConfig.Preview.Models, "BabySlime"), "both in the preview")
+end)
+
+test("Sproutling: about Baby Slime's size, scales linearly, light mesh", function()
+	local h, hs = SproutShape.height(Sprout, 1), CreatureAnim.height(Slime, 1)
+	assert(h >= 0.9 * hs and h <= 1.35 * hs, "height " .. h .. " vs slime " .. hs)
+	near(SproutShape.height(Sprout, 3), 3 * h, 1e-6, "height scales")
+	local g1, g2 = SproutShape.meshes(Sprout, 1), SproutShape.meshes(Sprout, 2)
+	local tris = 0
+	for i, g in g1 do
+		tris += #g.Mesh.Triangles
+		near(g2[i].Mesh.Vertices[1][2], 2 * g.Mesh.Vertices[1][2], 1e-6, "mesh scales: " .. g.Name)
+		local wrong = 0
+		for _, t in g.Mesh.Triangles do
+			local a, b, c = g.Mesh.Vertices[t[1]], g.Mesh.Vertices[t[2]], g.Mesh.Vertices[t[3]]
+			local n = LeafMesh.cross(LeafMesh.sub(b, a), LeafMesh.sub(c, a))
+			local vn = LeafMesh.add(LeafMesh.add(g.Mesh.Normals[t[1]], g.Mesh.Normals[t[2]]), g.Mesh.Normals[t[3]])
+			if LeafMesh.dot(n, n) > 1e-12 and LeafMesh.dot(n, vn) <= 0 then
+				wrong += 1
+			end
+		end
+		assert(wrong == 0, "winding matches normals: " .. g.Name)
+	end
+	assert(tris <= 9000, "triangle budget " .. tris)
+	assert(#g1 <= 20, "few mesh parts " .. #g1)
+end)
+
+test("Sproutling: leaves and paws grow out of the body, face stays clear", function()
+	local plan = SproutShape.plan(Sprout, 1, true)
+	for _, l in plan.Leaves do
+		for j = 0, 6 do
+			local p = LeafMesh.point(l.Spec, l.Frame, 0, -1 + j / 3, 1)
+			assert(CreatureMesh.inside(Sprout.Body, 1, p[1], p[2], p[3], 0), "leaf base inside the body")
+		end
+	end
+	local paws = 0
+	for _, part in plan.Parts do
+		local o = part.Frame.O
+		if part.Role == "Paw" then
+			paws += 1
+			assert(CreatureMesh.inside(Sprout.Body, 1, o[1], o[2] + part.Size[2] / 2 - 0.03, o[3], 0), "paw top inside")
+			assert(o[2] - part.Size[2] / 2 <= 0.01, "paw reaches the ground")
+		elseif part.Role == "Eye" or part.Role == "Brow" or part.Role == "Mouth" then
+			-- features sit on the face (outward is -Z there, frame -Z is the outward normal)
+			local tip = LeafMesh.sub(o, LeafMesh.mul(part.Frame.Z, part.Size[3] / 2))
+			local proud = plan.Surface.frontZ(tip[1], tip[2]) - tip[3]
+			assert(proud > 0 and proud <= 0.08, part.Role .. " shows but barely protrudes: " .. proud)
+		end
+	end
+	assert(paws == 4, "four paws")
+	-- no side or upper leaf tip hangs in front of the face
+	for _, l in plan.Leaves do
+		if l.Group == "Lower" or l.Group == "Upper" then
+			local tip = LeafMesh.point(l.Spec, l.Frame, 1, 0, 1)
+			local P = plan.Surface.patch
+			local overFace = math.abs(tip[1]) < P.Size[1] / 2 and math.abs(tip[2] - P.Centre[2]) < P.Size[2] / 2 and tip[3] < 0
+			assert(not overFace, "leaf over the face")
+		end
+	end
+end)
+
+test("Sproutling palette: orange body, golden tips, copper lower leaves, not green", function()
+	local function rgb(hex: string): (number, number, number)
+		return tonumber(hex:sub(2, 3), 16) :: number, tonumber(hex:sub(4, 5), 16) :: number, tonumber(hex:sub(6, 7), 16) :: number
+	end
+	for _, key in { "Body", "Leaf", "LeafMid", "LeafTip", "Copper", "CopperTip" } do
+		local r, g, b = rgb(Sprout.Colors[key])
+		assert(r > g and g >= b, key .. " is warm, not green")
+	end
+	local r, g = rgb(Sprout.Colors.Body)
+	assert(g / r > 0.4 and g / r < 0.65, "body is orange")
+end)
+
+test("Sproutling: seven complete emotions, smooth blending", function()
+	assert(#CreatureConfig.SproutEmotionOrder == 7, "seven")
+	local N = CreatureConfig.SproutEmotions.Neutral
+	for _, name in CreatureConfig.SproutEmotionOrder do
+		local e = CreatureConfig.SproutEmotions[name]
+		assert(e, name)
+		for key, v in N :: any do
+			assert(type((e :: any)[key]) == "number", name .. "." .. key)
+		end
+		local half = SproutAnim.mix(N, e, 0.5) :: any
+		for key, v in N :: any do
+			near(half[key], (v + (e :: any)[key]) / 2, 1e-9, "midway " .. name .. "." .. key)
+		end
+	end
+	assert(CreatureConfig.SproutEmotions.Sleepy.EyeOpen < 0.5 and CreatureConfig.SproutEmotions.Sad.LeafLift < 0, "sleepy eyes, sad leaves droop")
+end)
+
+test("Sproutling walk: planted paws do not slide, diagonal pairs, look and lids are continuous", function()
+	local W = Sprout.Anim.Walk
+	local v = SproutAnim.walkSpeed(W.Stride, W.Period)
+	for i = 0, 40 do
+		local p = i / 100 -- stance half
+		local x1 = SproutAnim.paw(p, W.Stride, W.Lift)
+		local x2, y2 = SproutAnim.paw(p + 0.001, W.Stride, W.Lift)
+		assert(y2 == 0, "planted")
+		near((x1 - x2) / (0.001 * W.Period), v, 1e-6, "paw moves back at body speed")
+	end
+	for p = 0, 1, 0.01 do
+		local xa, ya = SproutAnim.paw(p, W.Stride, W.Lift)
+		local xb, yb = SproutAnim.paw(p + 1e-4, W.Stride, W.Lift)
+		assert(math.abs(xa - xb) < 0.01 and math.abs(ya - yb) < 0.01 and ya >= 0, "continuous, above the ground")
+	end
+	assert(SproutAnim.pawPhase(1, 1) == SproutAnim.pawPhase(-1, -1) and SproutAnim.pawPhase(1, 1) ~= SproutAnim.pawPhase(1, -1), "trot")
+	local A = Sprout.Anim
+	for t = 0, 30, 0.01 do
+		assert(math.abs(SproutAnim.look(t, A.LookEvery, A.LookTime) - SproutAnim.look(t + 0.01, A.LookEvery, A.LookTime)) < 0.05, "look is smooth")
+	end
+	local s0 = SproutAnim.lid(1, 0.1)
+	local s1 = SproutAnim.lid(0, 0.1)
+	assert(s0 == 1 and s1 > 0 and s1 < 0.1, "lid open and closed")
 end)
 
 test("creature preview is Studio-only and client-only", function()

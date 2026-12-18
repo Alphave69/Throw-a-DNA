@@ -11,6 +11,9 @@ src/shared/   -> ReplicatedStorage.Shared
   Format.luau                1234 -> "1.23K"
   MutantVisuals.luau         сборка модели мутанта: авторская (Baby Slime) или заглушка архетипа (только Roblox)
   CreatureMesh.luau          чистая сетка тела-капли (вершины, нормали, треугольники) и поверхность лица
+  LeafMesh.luau              чистая геометрия листьев (изогнутые оболочки, прожилки, трубки)
+  SproutShape.luau           чистая раскладка Sproutling: тело, лицо, листья, лапы, сетки по цветам
+  SproutAnim.luau            чистая математика анимаций Sproutling: походка, взгляд, веки, смешивание эмоций
   CreatureAnim.luau          чистая математика существ: высота, поверхность лица, squash & stretch, прыжок, моргание, эмоции
   Config/                    BiomeConfig, ZoneConfig, RarityConfig, SizeConfig, MutationConfig,
                              MutantConfig, CapsuleConfig, TrainingConfig, EconomyConfig,
@@ -32,6 +35,7 @@ src/client/   -> StarterPlayer.StarterPlayerScripts.Client
   Main.client.luau           Init() всех контроллеров, затем Start()
   Controllers/               UI, Effects, Camera, Reveal, Training, Throw, CreaturePreview (только Studio, временно)
   Creatures/SlimeRig.luau    клиентская анимация слайма: idle, прыжок, эмоции (один цикл на все риги)
+  Creatures/SproutRig.luau   клиентская анимация Sproutling: idle, ходьба, радость, сон, вылупление, 7 эмоций
 tests/run.luau               тесты конфигов и формул (Lune)
 tests/shim.luau              эмуляция `script`/`require(script.Parent.X)` для Lune
 ```
@@ -80,7 +84,7 @@ tests/shim.luau              эмуляция `script`/`require(script.Parent.X)
 
 ## Контроллеры (клиент)
 
-UIController (HUD, магазин, тосты, карточка мутанта, `StateUpdated`), EffectsController (всплывающий текст, частицы, полёт капсулы), CameraController (следование/фокус/сброс), RevealController (рост → силуэт → раскрытие; у авторских моделей — радостные глаза и два прыжка), CreaturePreviewController (только Studio, временный стенд предпросмотра существ), TrainingController (обратная связь, локально выключает prompts чужих лабораторий), ThrowController (режим броска при входе на полосу: остановка, поворот к долине, блокировка движения/прыжка/поворота, камера на долину, слайдер, полёт, раскрытие; восстановление после броска, ошибки, смерти или через `ThrowConfig.MaxLockSeconds`), CameraController (`aim` — плавный переход камеры к долине). UIController открывает магазин по `ShopPrompt` и показывает тост по `SellPrompt`.
+UIController (HUD, магазин, тосты, карточка мутанта, `StateUpdated`), EffectsController (всплывающий текст, частицы, полёт капсулы), CameraController (следование/фокус/сброс), RevealController (рост → силуэт → раскрытие; у Baby Slime — радостные глаза и два прыжка, у Sproutling — анимация Hatch), CreaturePreviewController (только Studio, временный стенд предпросмотра: переключение моделей, сравнение, эмоции, действия), TrainingController (обратная связь, локально выключает prompts чужих лабораторий), ThrowController (режим броска при входе на полосу: остановка, поворот к долине, блокировка движения/прыжка/поворота, камера на долину, слайдер, полёт, раскрытие; восстановление после броска, ошибки, смерти или через `ThrowConfig.MaxLockSeconds`), CameraController (`aim` — плавный переход камеры к долине). UIController открывает магазин по `ShopPrompt` и показывает тост по `SellPrompt`.
 
 ## Remotes
 

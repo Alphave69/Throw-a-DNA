@@ -13,6 +13,7 @@ local CameraController = require(script.Parent.CameraController)
 local EffectsController = require(script.Parent.EffectsController)
 local UIController = require(script.Parent.UIController)
 local SlimeRig = require(script.Parent.Parent.Creatures.SlimeRig)
+local SproutRig = require(script.Parent.Parent.Creatures.SproutRig)
 
 local RevealController = {}
 
@@ -65,11 +66,23 @@ function RevealController.play(result: Types.ThrowResult, capsule: Model, ground
 	mutant.Parent = workspace
 	EffectsController.burst(ground + Vector3.new(0, height / 2, 0), rarityColor, 120)
 	UIController.showMutantCard(result)
-	-- Hand-made creatures come alive: happy eyes and a few hops (Hatch Celebration preview).
-	local rig = if mutant:GetAttribute("Rig") == "Slime" then SlimeRig.new(mutant) else nil
-	if rig then
-		rig:setEmotion("Happy")
-		rig:jump(2)
+	-- Hand-made creatures come alive (Hatch Celebration): the slime beams and hops, Sproutling
+	-- is surprised first, then joyful and hops.
+	local rigKind = mutant:GetAttribute("Rig")
+	local stopRig: (() -> ())? = nil
+	if rigKind == "Slime" then
+		local r = SlimeRig.new(mutant)
+		r:setEmotion("Happy")
+		r:jump(2)
+		stopRig = function()
+			r:destroy()
+		end
+	elseif rigKind == "Sprout" then
+		local r = SproutRig.new(mutant)
+		r:play("Hatch")
+		stopRig = function()
+			r:destroy()
+		end
 	end
 
 	local rainbow: RBXScriptConnection? = nil
@@ -87,8 +100,8 @@ function RevealController.play(result: Types.ThrowResult, capsule: Model, ground
 	if rainbow then
 		rainbow:Disconnect()
 	end
-	if rig then
-		rig:destroy()
+	if stopRig then
+		stopRig()
 	end
 	mutant:Destroy()
 end

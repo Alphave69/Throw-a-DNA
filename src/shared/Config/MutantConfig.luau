@@ -9,7 +9,7 @@ local RarityConfig = require(script.Parent.RarityConfig)
 
 local ARCHETYPES = { "Blob", "Hopper", "Crawler", "Flapper", "Stomper", "Spiker", "Serpent", "Titan" }
 -- Final names for mutants that already have their own model (ids stay as they are).
-local NAMES: { [string]: string } = { SproutValley_Blob = "Baby Slime" }
+local NAMES: { [string]: string } = { SproutValley_Blob = "Baby Slime", SproutValley_Hopper = "Sproutling" }
 -- Relative chance of each slot inside a biome (percent, sums to 100), before luck.
 local SLOT_WEIGHTS = { 40, 25, 15, 10, 5, 3, 1.5, 0.5 }
 

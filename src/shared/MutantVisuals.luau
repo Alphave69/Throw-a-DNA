@@ -1,6 +1,6 @@
 --!strict
 -- Builds a mutant model. Mutants listed in CreatureConfig get their hand-made model
--- (Baby Slime); the rest keep a big cartoon placeholder per archetype.
+-- (Baby Slime, Sproutling); the rest keep a big cartoon placeholder per archetype.
 -- Size = scale, mutation = colour. No per-combination models.
 -- Roblox-only (uses Instances), so it is not covered by the Lune tests; the layout maths
 -- lives in CreatureAnim (tested).
@@ -10,6 +10,7 @@ local MutationConfig = require(script.Parent.Config.MutationConfig)
 local CreatureConfig = require(script.Parent.Config.CreatureConfig)
 local CreatureAnim = require(script.Parent.CreatureAnim)
 local CreatureMesh = require(script.Parent.CreatureMesh)
+local SproutShape = require(script.Parent.SproutShape)
 
 local BASE_HEIGHT = 7 -- studs at Normal size, taller than a default character
 local BLACK = Color3.new(0, 0, 0)
@@ -103,9 +104,9 @@ type BodyTemplate = { part: BasePart, size: Vector3, centre: Vector3, mode: stri
 local templates: { [string]: BodyTemplate } = {}
 local noMesh: { [string]: boolean } = {} -- every mesh source failed: use the ellipsoid body
 
-local function meshFromEditable(m: any): (BasePart, Vector3, Vector3)
+-- MeshPart from mesh data (CreatureMesh / LeafMesh layout). Yields. Shared by all creatures.
+local function editableMeshPart(data: any): BasePart
 	local AssetService = game:GetService("AssetService")
-	local data = CreatureMesh.build(m.Body, 1)
 	local em = AssetService:CreateEditableMesh()
 	-- Vertices centred on the bounds: the MeshPart draws the mesh around its own origin, so a
 	-- ground-based mesh would float half its height above the part (seen in Studio, 1.3.2 #1).
@@ -120,8 +121,12 @@ local function meshFromEditable(m: any): (BasePart, Vector3, Vector3)
 		local f = em:AddTriangle(ids[t[1]], ids[t[2]], ids[t[3]])
 		em:SetFaceNormals(f, { nids[t[1]], nids[t[2]], nids[t[3]] })
 	end
-	local part = AssetService:CreateMeshPartAsync(Content.fromObject(em), { CollisionFidelity = Enum.CollisionFidelity.Box })
-	return part, Vector3.new(data.Min[1], data.Min[2], data.Min[3]), Vector3.new(data.Max[1], data.Max[2], data.Max[3])
+	return AssetService:CreateMeshPartAsync(Content.fromObject(em), { CollisionFidelity = Enum.CollisionFidelity.Box })
+end
+
+local function meshFromEditable(m: any): (BasePart, Vector3, Vector3)
+	local data = CreatureMesh.build(m.Body, 1)
+	return editableMeshPart(data), Vector3.new(data.Min[1], data.Min[2], data.Min[3]), Vector3.new(data.Max[1], data.Max[2], data.Max[3])
 end
 
 local function meshFromAsset(m: any): (BasePart, Vector3, Vector3)
@@ -311,12 +316,154 @@ local function buildSlime(key: string, m: any, name: string, k: number, bodyColo
 	return model
 end
 
+-- ===== Sproutling ==========================================================================
+-- Body and leaves: meshes from SproutShape (EditableMesh), one MeshPart per colour band, so
+-- dozens of leaves cost a handful of parts; the two crown leaves are separate (animated).
+-- Face, eyes, mouth, paws: smooth ellipsoids. Matte materials, no lights, no particles.
+-- Parts carry Role (Body/Face/Leaves/Crown/Eye/Iris/Pupil/Shine/Lash/Brow/Mouth/MouthOpen/Paw),
+-- Side, Front (paws), Hinge/Axis (crown leaves) and BrowLow/BrowHigh (brows) for SproutRig.
+
+type SproutPiece = { name: string, role: string, color: string, side: number?, part: BasePart, size: Vector3, centre: Vector3 }
+local sproutTemplates: { [string]: { SproutPiece } } = {}
+
+local function vec(t: { number }): Vector3
+	return Vector3.new(t[1], t[2], t[3])
+end
+local function frameCf(f: any): CFrame
+	return CFrame.fromMatrix(vec(f.O), vec(f.X), vec(f.Y), vec(f.Z))
+end
+
+-- Yields the first time for each model, then returns the cached pieces (nil: no meshes allowed).
+local function sproutTemplate(key: string, m: any): { SproutPiece }?
+	if noMesh[key] then
+		return nil
+	end
+	local cached = sproutTemplates[key]
+	if cached then
+		return cached
+	end
+	local ok, result = pcall(function(): { SproutPiece }
+		local pieces = {}
+		for _, g in SproutShape.meshes(m, 1) do
+			local d = g.Mesh
+			local mn, mx = vec(d.Min), vec(d.Max)
+			table.insert(pieces, { name = g.Name, role = g.Role, color = g.Color, side = g.Side, part = editableMeshPart(d), size = mx - mn, centre = (mn + mx) / 2 })
+		end
+		return pieces
+	end)
+	if ok then
+		sproutTemplates[key] = result
+		print(string.format("[Creature] %s body: generated mesh (%d mesh parts)", m.Name, #result))
+		return result
+	end
+	noMesh[key] = true
+	warn(string.format("[Creature] %s body: simple fallback, no custom mesh allowed here (%s)", m.Name, tostring(result)))
+	return nil
+end
+
+local function buildSprout(key: string, m: any, name: string, k: number, tint: Color3?, silhouette: boolean?): Model
+	local C = m.Colors
+	local material = (Enum.Material :: any)[m.Material] :: Enum.Material
+	-- Palette: a mutation colour tints the body and leaves (face, eyes and paws stay).
+	local function color(keyName: string, tinted: boolean): Color3
+		local c = Color3.fromHex(C[keyName])
+		if silhouette then
+			return BLACK
+		end
+		if tint and tinted then
+			return if keyName == "Body" then tint else c:Lerp(tint, 0.55)
+		end
+		return c
+	end
+	local model = Instance.new("Model")
+	model.Name = name
+	local template = sproutTemplate(key, m)
+	local plan = SproutShape.plan(m, k, template ~= nil)
+
+	local function setup(p: BasePart, role: string, side: number?, shadow: boolean)
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = shadow
+		p:SetAttribute("Role", role)
+		if side then
+			p:SetAttribute("Side", side)
+		end
+	end
+	local function crownAttrs(p: BasePart, side: number)
+		local c = plan.Crown[side]
+		p:SetAttribute("Hinge", vec(c.Hinge))
+		p:SetAttribute("Axis", vec(c.Axis))
+	end
+
+	if template then
+		for _, piece in template do
+			local p = piece.part:Clone()
+			p.Name = piece.name
+			p.Size = piece.size * k
+			p.CFrame = CFrame.new(piece.centre * k)
+			p.Color = color(piece.color, piece.color ~= "Vein")
+			p.Material = material
+			setup(p, piece.role, piece.side, true)
+			p:SetAttribute("Tint", piece.color ~= "Vein")
+			if piece.role == "Crown" then
+				crownAttrs(p, piece.side :: number)
+			end
+			p.Parent = model
+		end
+	else
+		local ax = CreatureAnim.axes(m.Body, k)
+		local body = ellipsoid(model, "Body", Vector3.new(ax.A, ax.B, ax.C) * 2, CFrame.new(0, ax.CY, 0), color("Body", true), { Material = material, Shadow = true, Role = "Body" })
+		body:SetAttribute("Tint", true)
+		for _, leaf in plan.Leaves do
+			local centre, f, size = SproutShape.fallbackLeaf(leaf)
+			local role = if leaf.Side then "Crown" else "Leaves"
+			local mid = leaf.Colors[math.min(2, #leaf.Colors)]
+			local p = ellipsoid(model, leaf.Group, vec(size), CFrame.fromMatrix(vec(centre), vec(f.X), vec(f.Y), vec(f.Z)), color(mid, true), { Material = material, Shadow = true, Role = role, Side = leaf.Side })
+			p:SetAttribute("Tint", true)
+			if leaf.Side then
+				crownAttrs(p, leaf.Side)
+			end
+		end
+	end
+
+	for _, e in plan.Parts do
+		local isFace = e.Role ~= "Paw" and e.Role ~= "Face"
+		if silhouette and (isFace or e.Role == "Face") then
+			continue -- the silhouette is the outline only
+		end
+		local mat = if e.Material then (Enum.Material :: any)[e.Material] :: Enum.Material else material
+		local p = ellipsoid(model, e.Name, vec(e.Size), frameCf(e.Frame), color(e.Color, false), { Material = mat, Shadow = not isFace, Role = e.Role, Side = e.Side })
+		if e.Front then
+			p:SetAttribute("Front", e.Front)
+		end
+		if e.Hidden then
+			p.Transparency = 1
+		end
+		if e.Role == "Brow" then
+			local b = plan.Brows[e.Side :: number]
+			p:SetAttribute("BrowLow", frameCf(b.Low))
+			p:SetAttribute("BrowHigh", frameCf(b.High))
+		end
+	end
+
+	model:SetAttribute("MouthFrame", frameCf(plan.Mouth))
+	model:SetAttribute("BodyMode", if template then "Mesh" else "Ellipsoid")
+	model:SetAttribute("Height", SproutShape.height(m, k))
+	model:SetAttribute("Scale", k)
+	model:SetAttribute("Rig", "Sprout")
+	model.WorldPivot = CFrame.identity -- pivot on the ground (no PrimaryPart)
+	return model
+end
+
 -- Overall height in studs of a mutant at a size tier (before building it).
 function MutantVisuals.height(mutantId: string, sizeId: string): number
 	local scale = (SizeConfig.ById[sizeId] or SizeConfig.List[1]).Scale
 	local key = CreatureConfig.ByMutantId[mutantId]
 	if key then
-		return CreatureAnim.height(CreatureConfig.Models[key], scale)
+		local m = CreatureConfig.Models[key] :: any
+		return if m.Rig == "Sprout" then SproutShape.height(m, scale) else CreatureAnim.height(m, scale)
 	end
 	return BASE_HEIGHT * scale
 end
@@ -335,7 +482,8 @@ function MutantVisuals.build(mutantId: string, sizeId: string, mutationId: strin
 	local key = CreatureConfig.ByMutantId[mutantId]
 	if key then
 		local tint = if mutation.Color then Color3.fromHex(mutation.Color) else nil
-		local model = buildSlime(key, CreatureConfig.Models[key], def.Name, size.Scale, tint, silhouette, not noLight)
+		local m = CreatureConfig.Models[key] :: any
+		local model = if m.Rig == "Sprout" then buildSprout(key, m, def.Name, size.Scale, tint, silhouette) else buildSlime(key, m, def.Name, size.Scale, tint, silhouette, not noLight)
 		model:SetAttribute("Rainbow", mutation.Id == "Rainbow" and not silhouette)
 		model:SetAttribute("Model", key)
 		return model
