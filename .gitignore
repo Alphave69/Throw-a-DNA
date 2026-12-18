@@ -8,3 +8,5 @@ roblox.yml
 .DS_Store
 tools/
 rojo.zip
+*.blend1
+__pycache__/

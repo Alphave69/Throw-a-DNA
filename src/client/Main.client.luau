@@ -8,6 +8,7 @@ local ORDER = {
 	"RevealController",
 	"TrainingController",
 	"ThrowController",
+	"CreaturePreviewController", -- Studio-only, temporary
 }
 
 local loaded = {}
