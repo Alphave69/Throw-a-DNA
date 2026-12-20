@@ -1,12 +1,13 @@
 --!strict
--- Training reps via ProximityPrompts on the machines (server-side Triggered:
--- Roblox already checks the player is in range). Locked machines get bought instead.
+-- Training = pull-ups on the personal bar next to the owner's lab. Server-side
+-- Triggered (Roblox already checks the player is in range); only the lab owner can train.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Types = require(ReplicatedStorage.Shared.Types)
 local TrainingConfig = require(ReplicatedStorage.Shared.Config.TrainingConfig)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local ProgressionService = require(script.Parent.ProgressionService)
-local ShopService = require(script.Parent.ShopService)
 
 local Remotes = ReplicatedStorage.Remotes
 
@@ -14,39 +15,43 @@ local TrainingService = {}
 
 local lastRep: { [Player]: number } = {}
 
-local function onTrigger(player: Player, equipmentId: string)
-	local data = PlayerDataService.get(player)
-	local equip = TrainingConfig.ById[equipmentId]
-	if not data or not equip then
+-- Hook for future bar upgrades (multipliers read from data); fixed for now.
+local function strengthPerRep(_data: Types.PlayerData): number
+	return TrainingConfig.StrengthPerRep
+end
+
+local function onPullUp(player: Player, plotId: unknown)
+	if plotId == nil or player:GetAttribute("PlotId") ~= plotId then
 		return
 	end
-	if not data.OwnedEquipment[equip.Id] then
-		ShopService.buy(player, "Equipment", equip.Id)
+	local data = PlayerDataService.get(player)
+	if not data then
 		return
 	end
 	local now = os.clock()
-	if lastRep[player] and now - lastRep[player] < equip.Cooldown then
+	if lastRep[player] and now - lastRep[player] < TrainingConfig.RepCooldown then
 		return
 	end
 	lastRep[player] = now
 
-	data.Strength += equip.StrengthPerRep
+	local gain = strengthPerRep(data)
+	data.Strength += gain
 	local levels = ProgressionService.applyLevelUps(data)
 	PlayerDataService.replicateStats(player)
-	Remotes.TrainFeedback:FireClient(player, equip.StrengthPerRep, levels)
+	Remotes.TrainFeedback:FireClient(player, gain, levels)
 end
 
 function TrainingService.Start()
-	local training = workspace:WaitForChild("World"):WaitForChild("Training")
-	for _, d in training:GetDescendants() do
-		if d:IsA("ProximityPrompt") and d.Name == "TrainPrompt" then
-			local id = d:GetAttribute("EquipmentId") :: string
+	local plots = workspace:WaitForChild("World"):WaitForChild("Plots")
+	for _, d in plots:GetDescendants() do
+		if d:IsA("ProximityPrompt") and d.Name == "PullUpPrompt" then
+			local plotId = d:GetAttribute("PlotId")
 			d.Triggered:Connect(function(player)
-				onTrigger(player, id)
+				onPullUp(player, plotId)
 			end)
 		end
 	end
-	game:GetService("Players").PlayerRemoving:Connect(function(player)
+	Players.PlayerRemoving:Connect(function(player)
 		lastRep[player] = nil
 	end)
 end

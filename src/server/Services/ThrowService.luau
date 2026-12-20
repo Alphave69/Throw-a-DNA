@@ -4,6 +4,8 @@
 --   ThrowRelease -> server computes the marker position from ITS clock (minus ping),
 --                   so the client never reports accuracy. The session is consumed before
 --                   anything else, so one throw can only ever be resolved once.
+-- The player must stand in the orange throw zone, and after a throw must leave it
+-- and step back in before the next one (the client auto-starts on entry).
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,13 +16,13 @@ local Formulas = require(Shared.Formulas)
 local Roll = require(Shared.Roll)
 local ThrowConfig = require(Shared.Config.ThrowConfig)
 local ZoneConfig = require(Shared.Config.ZoneConfig)
+local WorldConfig = require(Shared.Config.WorldConfig)
 
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local ProgressionService = require(script.Parent.ProgressionService)
 local LuckService = require(script.Parent.LuckService)
 local MutantService = require(script.Parent.MutantService)
 local InventoryService = require(script.Parent.InventoryService)
-local WorldBuilder = require(script.Parent.Parent.World.WorldBuilder)
 local RateLimiter = require(script.Parent.Parent.Util.RateLimiter)
 
 local Remotes = ReplicatedStorage.Remotes
@@ -32,16 +34,16 @@ local ThrowService = {}
 local sessions: { [Player]: Session } = {}
 local lastThrow: { [Player]: number } = {}
 local startLimiter = RateLimiter.new(0.5)
+local needsExit: { [Player]: boolean } = {}
 
-local function nearPad(player: Player): boolean
+local function inZone(player: Player): boolean
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not root then
 		return false
 	end
-	local pad = WorldBuilder.ThrowPad.Position
-	local offset = root.Position - pad
-	return Vector3.new(offset.X, 0, offset.Z).Magnitude <= ThrowConfig.PadRadius
+	local p = root.Position
+	return Formulas.inThrowZone(p.X, p.Z, WorldConfig.ThrowZone.ServerPadding)
 end
 
 local function start(player: Player): (boolean, any)
@@ -59,8 +61,11 @@ local function start(player: Player): (boolean, any)
 	if lastThrow[player] and os.clock() - lastThrow[player] < ThrowConfig.CooldownSeconds then
 		return false, "Wait a moment"
 	end
-	if not nearPad(player) then
-		return false, "Stand on the throw pad"
+	if not inZone(player) then
+		return false, "Stand in the THROW DNA zone"
+	end
+	if needsExit[player] then
+		return false, "Leave the zone and step back in"
 	end
 	if InventoryService.isFull(data) then
 		return false, "Inventory is full"
@@ -77,6 +82,7 @@ local function release(player: Player, throwId: unknown): (boolean, any)
 	end
 	sessions[player] = nil -- consume first: no double resolution
 	lastThrow[player] = os.clock()
+	needsExit[player] = true
 
 	local data = PlayerDataService.get(player)
 	if not data then
@@ -118,6 +124,21 @@ function ThrowService.Init()
 	Players.PlayerRemoving:Connect(function(player)
 		sessions[player] = nil
 		lastThrow[player] = nil
+		needsExit[player] = nil
+	end)
+end
+
+function ThrowService.Start()
+	-- Re-arm players who walked out of the zone since their last throw.
+	task.spawn(function()
+		while true do
+			task.wait(0.2)
+			for player in needsExit do
+				if not inZone(player) then
+					needsExit[player] = nil
+				end
+			end
+		end
 	end)
 end
 

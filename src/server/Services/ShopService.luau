@@ -1,9 +1,8 @@
 --!strict
--- Purchases: capsules (permanent, auto-equipped) and training machines.
+-- Purchases: capsules (permanent, auto-equipped). Opened from the DNA shop kiosk or the HUD.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CapsuleConfig = require(ReplicatedStorage.Shared.Config.CapsuleConfig)
-local TrainingConfig = require(ReplicatedStorage.Shared.Config.TrainingConfig)
 local Format = require(ReplicatedStorage.Shared.Format)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local EconomyService = require(script.Parent.EconomyService)
@@ -32,8 +31,6 @@ function ShopService.buy(player: Player, kind: unknown, id: unknown): (boolean, 
 	local item: { Price: number, DisplayName: string }?
 	if kind == "Capsule" then
 		owned, item = data.OwnedCapsules, CapsuleConfig.ById[id]
-	elseif kind == "Equipment" then
-		owned, item = data.OwnedEquipment, TrainingConfig.ById[id]
 	else
 		return false, "Bad request"
 	end

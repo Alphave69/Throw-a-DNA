@@ -2,6 +2,7 @@
 -- HUD (money, income, strength, level), toasts, capsule shop and the mutant card.
 -- Designed at 1280x720 and scaled with UIScale so it stays big on phones.
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
@@ -201,6 +202,14 @@ function UIController.Start()
 	end)
 	Remotes.Notify.OnClientEvent:Connect(function(message: string)
 		UIController.toast(message)
+	end)
+	-- World kiosks: the lab DNA shop opens the same capsule shop as the HUD button.
+	ProximityPromptService.PromptTriggered:Connect(function(prompt)
+		if prompt.Name == "ShopPrompt" then
+			refs.Shop.Visible = true
+		elseif prompt.Name == "SellPrompt" then
+			UIController.toast("Selling mutants is coming in the next update!")
+		end
 	end)
 end
 

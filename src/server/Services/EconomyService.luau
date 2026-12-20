@@ -6,6 +6,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local Roll = require(ReplicatedStorage.Shared.Roll)
 local EconomyConfig = require(ReplicatedStorage.Shared.Config.EconomyConfig)
 local PlayerDataService = require(script.Parent.PlayerDataService)
+local PlotService = require(script.Parent.PlotService)
 
 local EconomyService = {}
 
@@ -22,7 +23,9 @@ function EconomyService.Start()
 	while true do
 		task.wait(tick)
 		for player, data in PlayerDataService.all() do
-			local income = Roll.incomePerSecond(data.Inventory) * tick
+			local perSecond = Roll.incomePerSecond(data.Inventory)
+			PlotService.setIncome(player, perSecond)
+			local income = perSecond * tick
 			if income > 0 then
 				data.Money += income
 				PlayerDataService.replicateStats(player)

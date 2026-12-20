@@ -13,7 +13,6 @@ local Types = require(Shared.Types)
 local Format = require(Shared.Format)
 local CapsuleConfig = require(Shared.Config.CapsuleConfig)
 local EconomyConfig = require(Shared.Config.EconomyConfig)
-local TrainingConfig = require(Shared.Config.TrainingConfig)
 
 local Remotes = ReplicatedStorage.Remotes
 
@@ -31,12 +30,6 @@ local profiles: { [Player]: Profile } = {}
 local store: DataStore? = nil
 
 local function defaultData(): Types.PlayerData
-	local ownedEquipment = {}
-	for _, e in TrainingConfig.List do
-		if e.Price == 0 then
-			ownedEquipment[e.Id] = true
-		end
-	end
 	return {
 		Version = SCHEMA_VERSION,
 		Strength = 0,
@@ -44,7 +37,6 @@ local function defaultData(): Types.PlayerData
 		Money = EconomyConfig.StartingMoney,
 		EquippedCapsule = CapsuleConfig.Default,
 		OwnedCapsules = { [CapsuleConfig.Default] = true },
-		OwnedEquipment = ownedEquipment,
 		Inventory = {},
 		NextMutantUid = 1,
 		TotalThrows = 0,
@@ -155,7 +147,6 @@ function PlayerDataService.pushState(player: Player)
 	Remotes.StateChanged:FireClient(player, {
 		EquippedCapsule = d.EquippedCapsule,
 		OwnedCapsules = d.OwnedCapsules,
-		OwnedEquipment = d.OwnedEquipment,
 		Inventory = d.Inventory,
 		TotalThrows = d.TotalThrows,
 	})

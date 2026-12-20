@@ -7,5 +7,7 @@ return {
 	DistanceLuckPerZone = 0.01, -- Luck *= 1 + this * (ZoneIndex - 1)
 	MaxWindowSeconds = 10, -- a started throw expires after this
 	CooldownSeconds = 2, -- between two throws
-	PadRadius = 24, -- player must stand this close to the throw pad
+	-- Throw mode (client): character locked facing +Z, camera eased behind it looking down the valley.
+	AimCamera = { Back = 14, Up = 8, LookAhead = 70, TweenSeconds = 0.5 },
+	MaxLockSeconds = 30, -- safety: controls and camera always come back after this
 }

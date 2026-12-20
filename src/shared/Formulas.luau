@@ -5,6 +5,7 @@ local EconomyConfig = require(script.Parent.Config.EconomyConfig)
 local TrainingConfig = require(script.Parent.Config.TrainingConfig)
 local ZoneConfig = require(script.Parent.Config.ZoneConfig)
 local ThrowConfig = require(script.Parent.Config.ThrowConfig)
+local WorldConfig = require(script.Parent.Config.WorldConfig)
 
 local Formulas = {}
 
@@ -92,6 +93,13 @@ function Formulas.weightedPick(weights: { number }, luck: number, rng: () -> num
 		end
 	end
 	return #adjusted -- float edge case
+end
+
+-- Is a point (x, z) inside the orange throw zone? padding widens it (server latency tolerance).
+function Formulas.inThrowZone(x: number, z: number, padding: number?): boolean
+	local zone = WorldConfig.ThrowZone
+	local pad = padding or 0
+	return math.abs(x) <= zone.Width / 2 + pad and z >= zone.ZMin - pad and z <= zone.ZMax + pad
 end
 
 return Formulas
