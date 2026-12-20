@@ -52,9 +52,9 @@ env = { game = game, workspace = workspace, require = req, Instance = roblox.Ins
 	Content = { fromObject = function() return "OBJ" end, fromUri = function(u) return u end },
 	math = math, string = string, table = table, type = type, typeof = typeof, pairs = pairs, ipairs = ipairs, tostring = tostring, tonumber = tonumber, error = error, assert = assert,
 	setmetatable = setmetatable, print = print, warn = print, select = select, pcall = pcall, next = next, os = { clock = function() return T end } }
-local MV = req(place:GetService("ReplicatedStorage").Shared.MutantVisuals)
+local MV = req(place:GetService("ReplicatedStorage").Shared.Creatures.MutantVisuals)
 local Config = req(place:GetService("ReplicatedStorage").Shared.Config.CreatureConfig)
-local m = MV.build("SproutValley_Blob", "Normal", "Normal", false)
+local m = MV.build("BabySlime", "Normal", "Normal", false)
 local function export(m)
 local parts = {}
 for _, p in m:GetChildren() do

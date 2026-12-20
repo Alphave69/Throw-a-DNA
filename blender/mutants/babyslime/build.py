@@ -47,7 +47,7 @@ def hexc(h):
 
 COL = {k: hexc(v) for k, v in CFG["Colors"].items()}
 
-# --- body: CreatureMesh (src/shared/CreatureMesh.luau) ported, in Roblox coordinates -------------------
+# --- body: CreatureMesh (src/shared/Creatures/CreatureMesh.luau) ported, in Roblox coordinates -------------------
 ASYM = {-1: (1.0, 0.0), 1: (0.92, 3.0)}
 HORN_SOFT = 1.4  # wider horn base (sigma factor) for a softer, rounder horn than the game's
 EYE_SINK = 0.035  # the eyes sit this much deeper than in the game: a softer bulge, no white rim  # per horn: length factor, extra tilt (degrees): slight asymmetry

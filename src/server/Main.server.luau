@@ -1,22 +1,15 @@
 --!strict
--- Server entry point: build the world, then Init all services, then Start them.
-local WorldBuilder = require(script.Parent.World.WorldBuilder)
-
+-- Server entry point: Init all services in ORDER, then Start them.
+-- A service may require only services listed before it (no cycles).
 local Services = script.Parent.Services
 local ORDER = {
+	"TestSceneService",
 	"PlayerDataService",
-	"PlotService",
-	"ProgressionService",
-	"TrainingService",
-	"LuckService",
-	"MutantService",
 	"InventoryService",
-	"EconomyService",
-	"ShopService",
-	"ThrowService",
+	"StatsService",
+	"StateService",
+	"EquipmentService",
 }
-
-WorldBuilder.build()
 
 local loaded = {}
 for _, name in ORDER do
@@ -32,4 +25,4 @@ for _, service in loaded do
 	end
 end
 local BuildInfo = require(game:GetService("ReplicatedStorage").Shared.Config.BuildInfo)
-print(string.format("[Server] Throw DNA for Mutants started, build Phase %s #%d", BuildInfo.Phase, BuildInfo.Revision))
+print(string.format("[Server] %s started, build Phase %s #%d", BuildInfo.Game, BuildInfo.Phase, BuildInfo.Revision))

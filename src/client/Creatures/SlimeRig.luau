@@ -8,7 +8,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local CreatureConfig = require(Shared.Config.CreatureConfig)
-local CreatureAnim = require(Shared.CreatureAnim)
+local CreatureAnim = require(Shared.Creatures.CreatureAnim)
 
 type Emotion = CreatureConfig.Emotion
 

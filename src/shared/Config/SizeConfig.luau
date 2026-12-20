@@ -1,16 +1,16 @@
 --!strict
--- Size tiers. Chance in percent, must sum to 100. Order = common -> rare.
--- Scale is visual only (about x1.5 per tier): Titanic x12 fills most of a 32 x 40 pen (Baby Slime ~28 studs wide).
+-- 7 sizes in this order (approved). Scale is the mutant model scale (kept from the
+-- approved Baby Slime/Sproutling tiers). Weight and EquipScale are PRELIMINARY.
 local Types = require(script.Parent.Parent.Types)
 
 local list: { Types.SizeTier } = {
-	{ Id = "Normal", Chance = 85, IncomeMultiplier = 1, Scale = 1 },
-	{ Id = "Big", Chance = 10, IncomeMultiplier = 1.5, Scale = 1.5 },
-	{ Id = "Huge", Chance = 3.5, IncomeMultiplier = 2.5, Scale = 2.2 },
-	{ Id = "Giant", Chance = 1, IncomeMultiplier = 4, Scale = 3.3 },
-	{ Id = "Massive", Chance = 0.4, IncomeMultiplier = 7, Scale = 5 },
-	{ Id = "Gigantic", Chance = 0.09, IncomeMultiplier = 12, Scale = 7.5 },
-	{ Id = "Titanic", Chance = 0.01, IncomeMultiplier = 25, Scale = 12 },
+	{ Id = "Normal", Index = 1, Weight = 85, Scale = 1, EquipScale = 1 },
+	{ Id = "Big", Index = 2, Weight = 10, Scale = 1.5, EquipScale = 1.15 },
+	{ Id = "Huge", Index = 3, Weight = 3.5, Scale = 2.2, EquipScale = 1.3 },
+	{ Id = "Giant", Index = 4, Weight = 1, Scale = 3.3, EquipScale = 1.45 },
+	{ Id = "Massive", Index = 5, Weight = 0.4, Scale = 5, EquipScale = 1.6 },
+	{ Id = "Gigantic", Index = 6, Weight = 0.09, Scale = 7.5, EquipScale = 1.8 },
+	{ Id = "Titanic", Index = 7, Weight = 0.01, Scale = 12, EquipScale = 2 },
 }
 
 local byId: { [string]: Types.SizeTier } = {}
@@ -18,4 +18,4 @@ for _, s in list do
 	byId[s.Id] = s
 end
 
-return { List = list, ById = byId }
+return { Status = "Preliminary", List = list, ById = byId }

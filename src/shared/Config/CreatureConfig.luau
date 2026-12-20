@@ -252,8 +252,6 @@ return {
 	SproutEmotionOrder = { "Neutral", "Happy", "Curious", "Surprised", "Angry", "Sad", "Sleepy" },
 	SproutActions = { "Idle", "Walk", "Happy", "Sleep", "Hatch" },
 	Models = { BabySlime = BabySlime, Sproutling = Sproutling },
-	-- Mutant id -> model. Ids are save data: never rename them.
-	ByMutantId = { SproutValley_Blob = "BabySlime", SproutValley_Hopper = "Sproutling" } :: { [string]: string },
 	-- Studio-only preview stand (client side, not replicated, not in live servers).
 	-- Models: the switch order; the first one is shown first.
 	Preview = { Enabled = true, Position = { 18.5, 0.4, 40 }, Model = "Sproutling", Models = { "Sproutling", "BabySlime" } },

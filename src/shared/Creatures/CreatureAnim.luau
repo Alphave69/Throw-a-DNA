@@ -2,7 +2,7 @@
 -- Pure animation math for creature rigs (no Roblox API, covered by the Lune tests).
 -- Squash & stretch: `squash` scales the body height; width and depth get 1/sqrt(squash),
 -- so the volume stays the same.
-local CreatureConfig = require(script.Parent.Config.CreatureConfig)
+local CreatureConfig = require(script.Parent.Parent.Config.CreatureConfig)
 local CreatureMesh = require(script.Parent.CreatureMesh)
 
 type Emotion = CreatureConfig.Emotion

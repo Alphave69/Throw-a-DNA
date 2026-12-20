@@ -1,5 +1,6 @@
 --!strict
--- Loads/saves player data. Server is the only source of truth.
+-- Loads/saves player data. Server is the only source of truth. Schema and migrations: PlayerSchema.
+-- A save that cannot be read (newer version, corrupt) is never overwritten: the player is kicked.
 -- DataStore record: { Data = PlayerData, LockedBy = JobId?, LockTime = os.time() }.
 -- Session lock: a server refuses to load data locked by another live server
 -- (lock refreshed on every autosave; stale after LOCK_TIMEOUT).
@@ -10,14 +11,10 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Types = require(Shared.Types)
-local Format = require(Shared.Format)
-local CapsuleConfig = require(Shared.Config.CapsuleConfig)
-local EconomyConfig = require(Shared.Config.EconomyConfig)
+local PlayerSchema = require(Shared.PlayerSchema)
 
-local Remotes = ReplicatedStorage.Remotes
-
-local STORE_NAME = "PlayerData_v1"
-local SCHEMA_VERSION = 1
+-- Studio play tests use their own store, so they never touch live saves.
+local STORE_NAME = if RunService:IsStudio() then "FindAMutant_PlayerData_Studio" else "FindAMutant_PlayerData"
 local AUTOSAVE_SECONDS = 120
 local LOCK_TIMEOUT = 600
 local MAX_ATTEMPTS = 5
@@ -28,35 +25,7 @@ local PlayerDataService = {}
 
 local profiles: { [Player]: Profile } = {}
 local store: DataStore? = nil
-
-local function defaultData(): Types.PlayerData
-	return {
-		Version = SCHEMA_VERSION,
-		Strength = 0,
-		Level = 1,
-		Money = EconomyConfig.StartingMoney,
-		EquippedCapsule = CapsuleConfig.Default,
-		OwnedCapsules = { [CapsuleConfig.Default] = true },
-		Inventory = {},
-		NextMutantUid = 1,
-		TotalThrows = 0,
-	}
-end
-
--- Fills keys missing from older saves. Future schema migrations go here (by Version).
-local function reconcile(data: any): Types.PlayerData
-	local defaults = defaultData()
-	if type(data) ~= "table" then
-		return defaults
-	end
-	for k, v in defaults :: any do
-		if data[k] == nil then
-			data[k] = v
-		end
-	end
-	data.Version = SCHEMA_VERSION
-	return data
-end
+local listeners: { (Player, Types.PlayerData) -> () } = {}
 
 local function key(player: Player): string
 	return "Player_" .. player.UserId
@@ -66,6 +35,7 @@ local function loadAsync(player: Player): Types.PlayerData?
 	local ds = store :: DataStore
 	for attempt = 1, MAX_ATTEMPTS do
 		local locked = false
+		local refused: string? = nil
 		local loaded: Types.PlayerData? = nil
 		local ok, err = pcall(function()
 			ds:UpdateAsync(key(player), function(old: any)
@@ -74,7 +44,12 @@ local function loadAsync(player: Player): Types.PlayerData?
 					return nil -- cancel: another server still owns this data
 				end
 				local record = if type(old) == "table" then old else {}
-				record.Data = reconcile(record.Data)
+				local data, why = PlayerSchema.migrate(record.Data)
+				if not data then
+					refused = why
+					return nil -- cancel: never overwrite a save we cannot read
+				end
+				record.Data = data
 				record.LockedBy = game.JobId
 				record.LockTime = os.time()
 				loaded = record.Data
@@ -83,6 +58,10 @@ local function loadAsync(player: Player): Types.PlayerData?
 		end)
 		if ok and not locked and loaded then
 			return loaded
+		end
+		if refused then
+			warn(string.format("[PlayerData] refusing to load %s: %s", player.Name, refused))
+			return nil
 		end
 		warn(string.format("[PlayerData] load attempt %d for %s failed: %s", attempt, player.Name, if locked then "session locked" else tostring(err)))
 		if not player.Parent then
@@ -119,37 +98,22 @@ local function saveAsync(player: Player, profile: Profile, release: boolean)
 	end
 end
 
--- Pushes cheap stats as attributes + leaderstats (every change).
-function PlayerDataService.replicateStats(player: Player)
+-- Services call this after they change a player's data; listeners (stats, state push) run in order.
+function PlayerDataService.changed(player: Player)
 	local profile = profiles[player]
-	if not profile then
-		return
-	end
-	local d = profile.Data
-	player:SetAttribute("Strength", d.Strength)
-	player:SetAttribute("Level", d.Level)
-	player:SetAttribute("Money", d.Money)
-	local ls = player:FindFirstChild("leaderstats")
-	if ls then
-		(ls:FindFirstChild("Money") :: StringValue).Value = Format.abbreviate(d.Money);
-		(ls:FindFirstChild("Level") :: IntValue).Value = d.Level
+	if profile then
+		for _, fn in listeners do
+			fn(player, profile.Data)
+		end
 	end
 end
 
--- Pushes the full snapshot (inventory, owned items). Call when collections change.
-function PlayerDataService.pushState(player: Player)
-	local profile = profiles[player]
-	if not profile then
-		return
-	end
-	PlayerDataService.replicateStats(player)
-	local d = profile.Data
-	Remotes.StateChanged:FireClient(player, {
-		EquippedCapsule = d.EquippedCapsule,
-		OwnedCapsules = d.OwnedCapsules,
-		Inventory = d.Inventory,
-		TotalThrows = d.TotalThrows,
-	})
+function PlayerDataService.onChanged(fn: (Player, Types.PlayerData) -> ())
+	table.insert(listeners, fn)
+end
+
+function PlayerDataService.isLoaded(player: Player): boolean
+	return profiles[player] ~= nil
 end
 
 function PlayerDataService.get(player: Player): Types.PlayerData?
@@ -165,18 +129,6 @@ function PlayerDataService.all(): { [Player]: Types.PlayerData }
 	return out
 end
 
-local function createLeaderstats(player: Player)
-	local ls = Instance.new("Folder")
-	ls.Name = "leaderstats"
-	local money = Instance.new("StringValue")
-	money.Name = "Money"
-	money.Parent = ls
-	local level = Instance.new("IntValue")
-	level.Name = "Level"
-	level.Parent = ls
-	ls.Parent = player
-end
-
 local function onPlayerAdded(player: Player)
 	local data: Types.PlayerData? = nil
 	local canSave = store ~= nil
@@ -189,7 +141,7 @@ local function onPlayerAdded(player: Player)
 			return
 		end
 	else
-		data = defaultData() -- Studio without API access: in-memory only
+		data = PlayerSchema.default() -- Studio without API access: in-memory only
 	end
 	local profile: Profile = { Data = data :: Types.PlayerData, CanSave = canSave }
 	if not player.Parent then
@@ -197,9 +149,8 @@ local function onPlayerAdded(player: Player)
 		return
 	end
 	profiles[player] = profile
-	createLeaderstats(player)
 	player:SetAttribute("DataLoaded", true)
-	PlayerDataService.pushState(player)
+	PlayerDataService.changed(player)
 end
 
 local function onPlayerRemoving(player: Player)

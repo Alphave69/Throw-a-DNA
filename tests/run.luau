@@ -1,27 +1,29 @@
 --!strict
--- Config and formula tests. Run from the repo root: lune run tests/run.luau
+-- Find a Mutant tests (configs, pure rules, creature geometry). Run from the repo root: lune run tests/run.luau
 local fs = require("@lune/fs")
 local Shim = require("./shim")
 local Shared = Shim.root("src/shared")
-local Formulas = Shim.require(Shared.Formulas)
-local Roll = Shim.require(Shared.Roll)
 local Format = Shim.require(Shared.Format)
-local EconomyConfig = Shim.require(Shared.Config.EconomyConfig)
-local BiomeConfig = Shim.require(Shared.Config.BiomeConfig)
-local ZoneConfig = Shim.require(Shared.Config.ZoneConfig)
+local Stats = Shim.require(Shared.Stats)
+local Loadout = Shim.require(Shared.Loadout)
+local PlayerSchema = Shim.require(Shared.PlayerSchema)
+local Validate = Shim.require(Shared.Validate)
 local RarityConfig = Shim.require(Shared.Config.RarityConfig)
 local SizeConfig = Shim.require(Shared.Config.SizeConfig)
-local MutationConfig = Shim.require(Shared.Config.MutationConfig)
+local VariantConfig = Shim.require(Shared.Config.VariantConfig)
 local MutantConfig = Shim.require(Shared.Config.MutantConfig)
-local CapsuleConfig = Shim.require(Shared.Config.CapsuleConfig)
-local TrainingConfig = Shim.require(Shared.Config.TrainingConfig)
-local WorldConfig = Shim.require(Shared.Config.WorldConfig)
+local AbilityConfig = Shim.require(Shared.Config.AbilityConfig)
+local StatConfig = Shim.require(Shared.Config.StatConfig)
+local EquipmentConfig = Shim.require(Shared.Config.EquipmentConfig)
+local ZoneConfig = Shim.require(Shared.Config.ZoneConfig)
+local NetworkConfig = Shim.require(Shared.Config.NetworkConfig)
+local DevConfig = Shim.require(Shared.Config.DevConfig)
 local CreatureConfig = Shim.require(Shared.Config.CreatureConfig)
-local CreatureAnim = Shim.require(Shared.CreatureAnim)
-local CreatureMesh = Shim.require(Shared.CreatureMesh)
-local SproutShape = Shim.require(Shared.SproutShape)
-local SproutAnim = Shim.require(Shared.SproutAnim)
-local LeafMesh = Shim.require(Shared.LeafMesh)
+local CreatureAnim = Shim.require(Shared.Creatures.CreatureAnim)
+local CreatureMesh = Shim.require(Shared.Creatures.CreatureMesh)
+local SproutShape = Shim.require(Shared.Creatures.SproutShape)
+local SproutAnim = Shim.require(Shared.Creatures.SproutAnim)
+local LeafMesh = Shim.require(Shared.Creatures.LeafMesh)
 
 local passed, failed = 0, 0
 local function test(name: string, fn: () -> ())
@@ -38,232 +40,213 @@ local function near(a: number, b: number, eps: number, what: string)
 	assert(math.abs(a - b) <= eps, string.format("%s: expected %.6f, got %.6f", what, b, a))
 end
 
--- Seeded rng (Luau's math.random is PCG) so sampling tests are reproducible.
-local function makeRng(seed: number): () -> number
-	math.randomseed(seed)
-	return math.random
-end
+-- ===== Content configs ======================================================================
 
-test("22 biomes in the specified order", function()
-	assert(BiomeConfig.Count == 22, "biome count")
-	assert(BiomeConfig.List[1].Name == "Sprout Valley", "first")
-	assert(BiomeConfig.List[10].Name == "Abyssal Trench", "tenth")
-	assert(BiomeConfig.List[22].Name == "Omega Nexus", "last")
-end)
-
-test("66 zones, contiguous, level formula", function()
-	assert(ZoneConfig.Count == 66, "zone count")
-	for i, z in ZoneConfig.List do
-		assert(z.Index == i, "index")
-		assert(z.RequiredLevel == 1 + 16 * (i - 1), "required level " .. i)
-		assert(z.BiomeIndex == math.ceil(i / 3), "biome of zone " .. i)
-		if i > 1 then
-			assert(z.StartDistance == ZoneConfig.List[i - 1].EndDistance, "contiguous " .. i)
-		end
-	end
-end)
-
-test("16 rarities in the exact order", function()
-	local expected = {
-		"Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret", "Divine",
-		"Celestial", "Eternal", "Cosmic", "Supreme", "Sovereign", "Astral", "Godly", "Omega",
-	}
+test("16 rarities in the exact order, rarer = lower weight", function()
+	local order = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret", "Divine", "Celestial", "Eternal", "Cosmic", "Supreme", "Sovereign", "Astral", "Godly", "Omega" }
 	assert(#RarityConfig.List == 16, "count")
-	for i, id in expected do
-		assert(RarityConfig.List[i].Id == id, "rarity " .. i)
+	for i, id in order do
+		local r = RarityConfig.List[i]
+		assert(r.Id == id and r.Index == i and RarityConfig.ById[id] == r, "order at " .. i)
+		assert(i == 1 or r.Weight < RarityConfig.List[i - 1].Weight, "weight falls at " .. id)
+	end
+	assert(RarityConfig.Status == "Preliminary", "chances are not approved")
+end)
+
+test("7 sizes in order, model and mutation part grow with size", function()
+	local order = { "Normal", "Big", "Huge", "Giant", "Massive", "Gigantic", "Titanic" }
+	for i, id in order do
+		local s = SizeConfig.List[i]
+		assert(s.Id == id and s.Index == i and SizeConfig.ById[id] == s, "order at " .. i)
 		if i > 1 then
-			assert(RarityConfig.List[i].IncomeMultiplier > RarityConfig.List[i - 1].IncomeMultiplier, "increasing")
+			local p = SizeConfig.List[i - 1]
+			assert(s.Scale >= p.Scale * 1.3 and s.EquipScale > p.EquipScale and s.Weight < p.Weight, "grows: " .. id)
 		end
 	end
+	assert(SizeConfig.List[1].Scale == 1 and SizeConfig.List[1].EquipScale == 1, "Normal = approved size")
 end)
 
-local function checkTiers(list: { any }, name: string)
-	local sum = 0
-	for i, t in list do
-		assert(t.Chance > 0, name .. " chance > 0")
-		sum += t.Chance
-		if i > 1 then
-			assert(t.Chance < list[i - 1].Chance, name .. " chances decreasing at " .. t.Id)
-			assert(t.IncomeMultiplier > list[i - 1].IncomeMultiplier, name .. " multipliers increasing at " .. t.Id)
-		end
+test("variants: Normal first, Rainbow/Ruby/Solar present, valid looks", function()
+	assert(VariantConfig.List[1].Id == "Normal" and VariantConfig.List[1].Color == nil, "Normal keeps species colours")
+	for _, id in { "Rainbow", "Ruby", "Solar" } do
+		local v = VariantConfig.ById[id]
+		assert(v and v.Color and string.match(v.Color, "^#%x%x%x%x%x%x$") and v.Weight > 0, id)
 	end
-	near(sum, 100, 1e-9, name .. " chance sum")
-end
-
-test("size chances sum to 100% and match spec", function()
-	checkTiers(SizeConfig.List, "size")
-	assert(#SizeConfig.List == 7, "7 sizes")
-	assert(SizeConfig.ById.Titanic.Chance == 0.01 and SizeConfig.ById.Titanic.IncomeMultiplier == 25, "titanic")
 end)
 
-test("mutation chances sum to 100% and match spec", function()
-	checkTiers(MutationConfig.List, "mutation")
-	assert(#MutationConfig.List == 6, "6 mutations")
-	assert(MutationConfig.ById.Quantum.Chance == 0.05 and MutationConfig.ById.Quantum.IncomeMultiplier == 30, "quantum")
-end)
-
-test("slot weights sum to 100%", function()
-	local sum = 0
-	for _, w in MutantConfig.SlotWeights do
-		sum += w
-	end
-	near(sum, 100, 1e-9, "slot sum")
-end)
-
-test("176 unique mutants, 8 per biome, valid rarities", function()
-	assert(#MutantConfig.List == 176, "count")
-	local seen = {}
+test("only Baby Slime (Common) and Sproutling (Uncommon); every reference resolves", function()
+	assert(#MutantConfig.List == 2, "no other mutants without approval")
+	assert(MutantConfig.ById.BabySlime.Rarity == "Common" and MutantConfig.ById.Sproutling.Rarity == "Uncommon", "rarities")
+	assert(table.find(MutantConfig.ById.Sproutling.BodyParts, "Head"), "Sproutling horns go on the head")
 	for _, m in MutantConfig.List do
-		assert(not seen[m.Id], "duplicate id " .. m.Id)
-		seen[m.Id] = true
-		assert(RarityConfig.List[m.RarityIndex] ~= nil, "rarity of " .. m.Id)
-		assert(m.BaseIncome > 0, "income of " .. m.Id)
-	end
-	for b = 1, 22 do
-		assert(#MutantConfig.ByBiome[b] == 8, "8 in biome " .. b)
-	end
-	assert(MutantConfig.ByBiome[1][1].RarityIndex == 1, "first is Common")
-	assert(MutantConfig.ByBiome[22][8].RarityIndex == 16, "last is Omega")
-end)
-
-test("biome base income formula", function()
-	near(Formulas.biomeBaseIncome(1), 5, 1e-9, "biome 1")
-	near(Formulas.biomeBaseIncome(3), 5 * 2.2 ^ 2, 1e-9, "biome 3")
-end)
-
-test("income = base * size * mutation", function()
-	local m = MutantConfig.ByBiome[2][3]
-	near(Roll.income(m.Id, "Huge", "Ruby"), m.BaseIncome * 2.5 * 4, 1e-6, "income")
-end)
-
-test("strength required formula", function()
-	assert(Formulas.strengthRequired(1) == 10, "level 1")
-	assert(Formulas.strengthRequired(16) == math.ceil(10 * 16 ^ 1.25), "level 16")
-end)
-
-test("level-ups spend strength exactly", function()
-	local level, left = Formulas.applyLevelUps(1, 10 + Formulas.strengthRequired(2) + 3)
-	assert(level == 3 and left == 3, "got " .. level .. "/" .. left)
-	level, left = Formulas.applyLevelUps(5, 0)
-	assert(level == 5 and left == 0, "no strength, no level")
-end)
-
-test("strength cannot bypass level gating", function()
-	-- Range depends on Level only; huge leftover strength changes nothing.
-	assert(Formulas.maxZoneForLevel(1) == 1, "level 1")
-	assert(Formulas.maxZoneForLevel(16) == 1, "level 16")
-	assert(Formulas.maxZoneForLevel(17) == 2, "level 17")
-	assert(Formulas.maxZoneForLevel(10 ^ 9) == 66, "cap at 66")
-	for z = 1, 66 do
-		assert(Formulas.maxZoneForLevel(Formulas.zoneRequiredLevel(z)) == z, "unlock zone " .. z)
-		if z > 1 then
-			assert(Formulas.maxZoneForLevel(Formulas.zoneRequiredLevel(z) - 1) == z - 1, "locked zone " .. z)
+		assert(RarityConfig.ById[m.Rarity] and ZoneConfig.ById[m.Origin], "rarity/origin: " .. m.Id)
+		assert(CreatureConfig.Models[m.Model], "model: " .. m.Id)
+		assert(AbilityConfig.ById[m.ActiveAbility].Kind == "Active" and AbilityConfig.ById[m.HelperAbility].Kind == "Helper", "abilities: " .. m.Id)
+		assert(#m.BodyParts > 0 and #m.Animations > 0, "parts/animations: " .. m.Id)
+		for _, s in m.BaseStats do
+			assert(StatConfig.ById[s.Stat], "stat " .. s.Stat)
+		end
+		for _, part in m.BodyParts do
+			assert(EquipmentConfig.ById[part], "body part has a base slot: " .. part)
 		end
 	end
-	local level = Formulas.applyLevelUps(1, 10 ^ 300)
-	assert(level == TrainingConfig.MaxLevel, "level-up loop is bounded")
-end)
-
-test("timing: slider, accuracy, luck 1.0-2.0", function()
-	near(Formulas.sliderPosition(0), 0, 1e-9, "start")
-	near(Formulas.sliderPosition(0.3), 0.5, 1e-9, "quarter period = centre")
-	near(Formulas.accuracy(0.5), 1, 1e-9, "centre accuracy")
-	near(Formulas.timingLuck(0), 1, 1e-9, "min luck")
-	near(Formulas.timingLuck(1), 2, 1e-9, "max luck")
-end)
-
-test("zone at distance matches zone bounds", function()
-	for _, z in ZoneConfig.List do
-		assert(Formulas.zoneAtDistance(z.StartDistance + 1) == z.Index, "zone " .. z.Index)
+	for _, a in { "Idle", "Walk", "Happy", "Curious", "Surprised", "Angry", "Sad", "Sleep", "Hatch" } do
+		assert(fs.isFile("assets/mutants/Sproutling/animations/Sproutling_" .. a .. ".fbx"), "Blender animation exists: " .. a)
 	end
 end)
 
-test("capsules: prices and luck increase", function()
-	for i, c in CapsuleConfig.List do
-		if i > 1 then
-			assert(c.Price > CapsuleConfig.List[i - 1].Price, "price " .. c.Id)
-			assert(c.LuckMultiplier > CapsuleConfig.List[i - 1].LuckMultiplier, "luck " .. c.Id)
+test("5 free base slots + 3 extra locked behind a feature; no invented Game Pass id", function()
+	local base = { "Head", "LeftArm", "RightArm", "LeftLeg", "RightLeg" }
+	for i, id in base do
+		local s = EquipmentConfig.Slots[i]
+		assert(s.Id == id and s.BodyPart == id and s.Feature == nil, id)
+	end
+	assert(#EquipmentConfig.Slots == 8, "8 slots")
+	for i = 6, 8 do
+		assert(EquipmentConfig.Slots[i].Feature == EquipmentConfig.ExtraSlotsFeature and EquipmentConfig.Slots[i].BodyPart == nil, "extra " .. i)
+	end
+	assert(EquipmentConfig.ExtraSlotsPass.GamePassId == nil, "Game Pass id stays empty until the owner creates it")
+end)
+
+test("Forest is the first, default location", function()
+	assert(ZoneConfig.List[1].Id == "Forest" and ZoneConfig.List[1].Default, "Forest")
+	assert(ZoneConfig.MaxZones == 50 and #ZoneConfig.List <= ZoneConfig.MaxZones, "max 50")
+end)
+
+test("every client->server remote has a rate limit", function()
+	local seen = {}
+	for _, r in NetworkConfig.List do
+		assert(not seen[r.Name], "duplicate " .. r.Name)
+		seen[r.Name] = true
+		assert(r.Kind == "Event" or r.Kind == "Function", r.Name)
+		if r.Kind == "Function" then
+			assert(type(r.MinInterval) == "number" and r.MinInterval > 0, "rate limit: " .. r.Name)
 		end
 	end
-	assert(CapsuleConfig.ById[CapsuleConfig.Default].Price == 0, "default capsule is free")
-end)
-
-test("luck never lowers rare weights", function()
-	local base = { 85, 10, 3.5, 1, 0.4, 0.09, 0.01 }
-	local w = Formulas.luckWeights(base, 3)
-	assert(w[1] == base[1], "common unchanged")
-	near(w[7], 0.03, 1e-12, "rarest x luck")
-	for i = 2, 7 do
-		assert(w[i] > base[i], "boosted " .. i)
+	for _, m in DevConfig.StudioMutants do
+		assert(MutantConfig.ById[m[1]] and SizeConfig.ById[m[2]] and VariantConfig.ById[m[3]], "studio mutant " .. m[1])
 	end
 end)
 
-local function sample(chances: { number }, luck: number, n: number, seed: number): { number }
-	local rng = makeRng(seed)
-	local counts = table.create(#chances, 0)
-	for _ = 1, n do
-		local i = Formulas.weightedPick(chances, luck, rng)
-		counts[i] += 1
+-- ===== Stats ================================================================================
+
+test("stats: base values with no modifiers, add then multiply, clamped", function()
+	local s = Stats.compute({})
+	for _, id in StatConfig.Order do
+		assert(s[id] == StatConfig.ById[id].Base, "base " .. id)
 	end
-	return counts
+	s = Stats.compute({
+		{ Stat = "MovementSpeed", Kind = "Add", Value = 4 },
+		{ Stat = "MovementSpeed", Kind = "Mul", Value = 0.1 },
+		{ Stat = "MovementSpeed", Kind = "Mul", Value = 0.15 },
+		{ Stat = "Defense", Kind = "Add", Value = 99 },
+		{ Stat = "NotAStat", Kind = "Add", Value = 1 },
+	})
+	near(s.MovementSpeed, (16 + 4) * 1.25, 1e-9, "(base + add) * (1 + sum mul)")
+	assert(s.Defense == StatConfig.ById.Defense.Max, "clamped to max")
+	assert(s.NotAStat == nil, "unknown stats ignored")
+	-- order of modifiers does not matter
+	local a = Stats.compute({ { Stat = "Luck", Kind = "Mul", Value = 0.5 }, { Stat = "Luck", Kind = "Add", Value = 1 } })
+	local b = Stats.compute({ { Stat = "Luck", Kind = "Add", Value = 1 }, { Stat = "Luck", Kind = "Mul", Value = 0.5 } })
+	assert(a.Luck == b.Luck and a.Luck == 3, "order independent")
+end)
+
+-- ===== Player data ==========================================================================
+
+test("schema: new save, old save without Version, newer save refused, corrupt refused", function()
+	local d = PlayerSchema.migrate(nil) :: any
+	assert(d.Version == PlayerSchema.Current and d.Coins == 0 and d.NextUid == 1, "default")
+	assert(d.Progress.Zones.Forest and d.Progress.Tutorial.Step == 0, "Forest unlocked, tutorial not started")
+	local old = PlayerSchema.migrate({ Coins = 50, Mutants = { ["7"] = { Species = "Sproutling", Size = "Big", Variant = "Ruby", Obtained = 1 } }, Progress = { Bosses = { Boss1 = true } } }) :: any
+	assert(old.Coins == 50 and old.Mutants["7"].Species == "Sproutling", "keeps values")
+	assert(old.Progress.Bosses.Boss1 and old.Progress.Zones.Forest and old.Gear.Tools, "fills nested defaults, keeps nested values")
+	assert(old.NextUid == 8, "uids never reused")
+	local newer, why = PlayerSchema.migrate({ Version = PlayerSchema.Current + 1, Coins = 1 })
+	assert(newer == nil and why, "never load (and later overwrite) a newer save")
+	assert(PlayerSchema.migrate("garbage") == nil, "corrupt")
+	for v = 0, PlayerSchema.Current - 1 do
+		assert(PlayerSchema.Migrations[v], "migration from v" .. v)
+	end
+end)
+
+test("schema: broken references are dropped, owned mutants are kept", function()
+	local d = PlayerSchema.migrate({
+		Version = 1,
+		Mutants = { ["1"] = { Species = "Sproutling", Size = "Normal", Variant = "Normal", Obtained = 1 }, ["2"] = { Species = "Removed", Size = "Normal", Variant = "Normal", Obtained = 1 } },
+		Equipped = { Head = "1", LeftArm = "99", OldSlot = "1" },
+		Appearance = { Head = "2", RightArm = "1" },
+	}) :: any
+	assert(d.Equipped.Head == "1" and d.Equipped.LeftArm == nil and d.Equipped.OldSlot == nil, "equipped refs")
+	assert(d.Appearance.Head == "2" and d.Appearance.RightArm == nil, "appearance only where something is equipped")
+	assert(d.Mutants["2"], "unknown species kept in the save (never delete owned data)")
+	assert(#Loadout.modifiers(d) == #MutantConfig.ById.Sproutling.BaseStats, "unknown species gives no stats")
+end)
+
+-- ===== Equipment and appearance =============================================================
+
+local function fresh(): any
+	local d = PlayerSchema.default()
+	Loadout.grant(d, "Sproutling", "Normal", "Normal", 0) -- 1
+	Loadout.grant(d, "Sproutling", "Titanic", "Rainbow", 0) -- 2
+	Loadout.grant(d, "BabySlime", "Big", "Ruby", 0) -- 3
+	return d
 end
 
-test("sampling matches size chances (luck 1)", function()
-	local chances = {}
-	for i, s in SizeConfig.List do
-		chances[i] = s.Chance
-	end
-	local n = 400000
-	local counts = sample(chances, 1, n, 42)
-	for i, c in chances do
-		local p = c / 100
-		local sigma = math.sqrt(p * (1 - p) / n)
-		near(counts[i] / n, p, 5 * sigma + 1e-6, "size " .. SizeConfig.List[i].Id)
-	end
+test("grant: unique uids, invalid ids refused", function()
+	local d = fresh()
+	assert(d.Mutants["1"] and d.Mutants["2"] and d.Mutants["3"] and d.NextUid == 4, "uids")
+	assert(not pcall(Loadout.grant, d, "Dragon", "Normal", "Normal", 0), "unknown species")
+	assert(not pcall(Loadout.grant, d, "BabySlime", "Huge2", "Normal", 0), "unknown size")
 end)
 
-test("sampling matches mutation chances (luck 1)", function()
-	local chances = {}
-	for i, m in MutationConfig.List do
-		chances[i] = m.Chance
-	end
-	local n = 400000
-	local counts = sample(chances, 1, n, 7)
-	for i, c in chances do
-		local p = c / 100
-		local sigma = math.sqrt(p * (1 - p) / n)
-		near(counts[i] / n, p, 5 * sigma + 1e-6, "mutation " .. MutationConfig.List[i].Id)
-	end
+test("equip: ownership, body part, one slot per instance, locked extra slots", function()
+	local d = fresh()
+	assert(Loadout.equip(d, "Head", "1"), "Sproutling on the head")
+	assert(not Loadout.equip(d, "Head", "3"), "Baby Slime does not fit the head")
+	assert(not Loadout.equip(d, "LeftArm", "1"), "Sproutling does not fit an arm")
+	assert(not Loadout.equip(d, "Head", "42"), "not owned")
+	assert(not Loadout.equip(d, "Tail", "1"), "no such slot")
+	assert(Loadout.equip(d, "LeftArm", "3"), "Baby Slime on an arm")
+	assert(not Loadout.equip(d, "RightArm", "3"), "same instance twice")
+	assert(not Loadout.equip(d, "Extra1", "2"), "extra slot locked without the feature")
+	d.Features[EquipmentConfig.ExtraSlotsFeature] = true
+	assert(Loadout.equip(d, "Extra1", "2"), "second head mutation in an extra slot")
+	assert(Loadout.bodyPart(d, "Extra1") == "Head", "worn on the head")
+	local stats = Stats.compute(Loadout.modifiers(d))
+	assert(stats.MovementSpeed == 16 + 2, "both Sproutlings count: " .. stats.MovementSpeed)
+	assert(Loadout.equip(d, "Head", nil) and d.Equipped.Head == nil, "unequip")
 end)
 
-test("sampling with luck shifts towards rarer tiers", function()
-	local n = 200000
-	local plain = sample(MutantConfig.SlotWeights, 1, n, 3)
-	local lucky = sample(MutantConfig.SlotWeights, 4, n, 3)
-	assert(lucky[8] > plain[8] * 2, "rarest slot more common with luck")
-	assert(lucky[1] < plain[1], "commonest slot less common with luck")
+test("appearance: looks only, owned and fitting, never changes stats", function()
+	local d = fresh()
+	Loadout.equip(d, "Head", "1")
+	local before = Stats.compute(Loadout.modifiers(d))
+	assert(not Loadout.setAppearance(d, "LeftArm", "3"), "nothing equipped there")
+	assert(not Loadout.setAppearance(d, "Head", "3"), "Baby Slime look does not fit the head")
+	assert(not Loadout.setAppearance(d, "Head", "77"), "locked (not owned) look")
+	assert(Loadout.setAppearance(d, "Head", "2"), "Rainbow Titanic Sproutling look")
+	local shown = Loadout.shown(d, "Head") :: any
+	assert(shown.Size == "Titanic" and shown.Variant == "Rainbow", "size and variant come from the owned instance")
+	local after = Stats.compute(Loadout.modifiers(d))
+	for _, id in StatConfig.Order do
+		assert(before[id] == after[id], "cosmetic does not count: " .. id)
+	end
+	Loadout.equip(d, "Head", "1")
+	assert(d.Appearance.Head == nil, "re-equip resets to the default look")
+	Loadout.setAppearance(d, "Head", "2")
+	Loadout.equip(d, "Head", nil)
+	assert(d.Appearance.Head == nil, "unequip clears the look")
 end)
 
-test("roll returns valid ids in the zone's biome", function()
-	local rng = makeRng(99)
-	for zone = 1, 66 do
-		local r = Roll.mutant(zone, 2, rng)
-		local def = MutantConfig.ById[r.MutantId]
-		assert(def and def.BiomeIndex == ZoneConfig.List[zone].BiomeIndex, "biome of roll in zone " .. zone)
-		assert(SizeConfig.ById[r.Size] and MutationConfig.ById[r.Mutation], "tiers")
+test("remote input validation", function()
+	assert(Validate.id("Head") == "Head" and Validate.id("12") == "12", "ok")
+	for _, bad in { 5, "", "Head!", string.rep("a", 40), {}, true } :: { any } do
+		assert(Validate.id(bad) == nil, "rejects " .. tostring(bad))
 	end
+	assert(Validate.id("123456789012345", 12) == nil, "max length")
 end)
 
-test("only the best PlotCapacity mutants earn", function()
-	local inv = {}
-	local m = MutantConfig.ByBiome[1][1]
-	for i = 1, EconomyConfig.PlotCapacity + 5 do
-		inv[i] = { Uid = i, MutantId = m.Id, Size = "Normal", Mutation = "Normal" }
-	end
-	inv[1].Mutation = "Golden"
-	near(Roll.incomePerSecond(inv), m.BaseIncome * (EconomyConfig.PlotCapacity + 1), 1e-6, "capacity")
-	assert(Roll.income("NoSuchMutant", "Normal", "Normal") == 0, "unknown id earns 0")
-end)
+-- ===== Utilities and repository rules =======================================================
 
 test("number abbreviation", function()
 	assert(Format.abbreviate(999) == "999", Format.abbreviate(999))
@@ -286,113 +269,8 @@ test("src uses only Roblox instance requires (no require-by-string)", function()
 	scan("src")
 end)
 
-test("throw zone membership", function()
-	local z = WorldConfig.ThrowZone
-	local midZ = (z.ZMin + z.ZMax) / 2
-	assert(Formulas.inThrowZone(0, midZ), "centre is inside")
-	assert(Formulas.inThrowZone(z.Width / 2, z.ZMin), "edge is inside")
-	assert(not Formulas.inThrowZone(z.Width / 2 + 1, midZ), "past the side is outside")
-	assert(not Formulas.inThrowZone(0, z.ZMin - 1), "in front is outside")
-	assert(not Formulas.inThrowZone(0, WorldConfig.SpawnZ), "spawn area is outside")
-	assert(Formulas.inThrowZone(z.Width / 2 + 1, midZ, z.ServerPadding), "padding widens the server check")
-end)
-
-test("world layout fits together", function()
-	local hub, plot, corridor, zone, walls = WorldConfig.Hub, WorldConfig.Plot, WorldConfig.Corridor, WorldConfig.ThrowZone, WorldConfig.Walls
-	local row = plot.Count * plot.Width + (plot.Count - 1) * plot.Gap
-	assert(plot.Count == 6, "six labs")
-	-- Labs sit in the middle: free space beside and behind the row.
-	assert((hub.Width - row) / 2 - walls.LedgeWidth >= 15, "free space beside the lab row")
-	assert(plot.BackZ - walls.LedgeWidth >= 10, "free space behind the labs")
-	local front = plot.BackZ + plot.Depth
-	local stand = front + math.max(plot.Bar.OffsetZ, plot.Shop.OffsetZ) + 3
-	assert(stand < WorldConfig.SpawnZ and WorldConfig.SpawnZ < zone.ZMin, "labs, bar/shop, common area, then throw strip")
-	-- Outside the pen: bar right of the entrance, shop left, plates on the fence in between.
-	assert(plot.Bar.OffsetZ > 0 and plot.Shop.OffsetZ > 0, "bar and shop stand outside the pen")
-	assert(math.abs(plot.Sign.OffsetX) - plot.Sign.Width / 2 > plot.EntranceWidth / 2, "owner plate clears the entrance")
-	assert(math.abs(plot.Sign.OffsetX) + plot.Sign.Width / 2 <= math.abs(plot.Shop.OffsetX) - plot.Shop.Width / 2, "shop does not hide the owner plate")
-	assert(plot.Capacity.OffsetX + plot.Capacity.Width / 2 <= plot.Bar.OffsetX - plot.Bar.Width / 2, "bar posts do not hide the capacity plate")
-	assert(plot.Bar.OffsetX + plot.Bar.Width / 2 + 0.75 < plot.Width + plot.Gap + plot.Shop.OffsetX - plot.Shop.Width / 2, "bar and the next lab's shop do not overlap")
-	assert(plot.Bar.Height >= 7 and plot.Bar.Height <= 9, "pull-up bar is jump-reachable for R15")
-	assert(plot.FenceHeight >= 3.2 and plot.FenceHeight <= 4.5, "fence about chest high")
-	assert(plot.Sign.Height <= 3 and plot.Sign.Width <= 6, "owner plate is small")
-	-- Valley and throw strip.
-	local outer = corridor.Width / 2 + corridor.LedgeWidth + corridor.WallThickness
-	assert(outer < hub.Width / 2, "valley walls fit inside the plateau front")
-	assert(zone.Width == corridor.Width + 2 * corridor.LedgeWidth, "strip spans the valley edge to edge")
-	assert(zone.ZMax - zone.ZMin <= 8, "strip is narrow")
-	assert(zone.ZMax == WorldConfig.ThrowOriginZ and zone.ZMax == hub.Depth, "strip ends at the cliff edge")
-	assert(zone.EdgeBarrier > 7.5, "cliff barrier is higher than a jump")
-	assert(corridor.FloorY < 0, "valley lies below the plateau")
-	assert(zone.LandingSpreadX < corridor.Width / 2, "capsules land on the valley floor")
-	-- Side objects stay clear of the strip.
-	local lb = WorldConfig.Leaderboards
-	assert(lb.Z - 1.5 * lb.Width - lb.Gap >= walls.LedgeWidth and lb.Z + 1.5 * lb.Width + lb.Gap <= hub.Depth, "leaderboards fit on the left wall")
-	assert(lb.Bottom > walls.LedgeHeight + walls.CapHeight, "leaderboards hang above the side ledge")
-	assert(WorldConfig.Seller.Z + 6 < zone.ZMin, "buyer stall stays behind the strip")
-	assert(#WorldConfig.PlotColors >= plot.Count, "a colour per lab")
-	for _, biome in BiomeConfig.List do
-		assert(#WorldConfig.BiomeProps[biome.Index] > 0, "props for " .. biome.Id)
-		assert(type(biome.WallColor) == "string", "wall colour for " .. biome.Id)
-	end
-end)
-
-test("throw can start anywhere along the strip", function()
-	local zone = WorldConfig.ThrowZone
-	local midZ = (zone.ZMin + zone.ZMax) / 2
-	for x = -zone.Width / 2, zone.Width / 2, 4 do
-		assert(Formulas.inThrowZone(x, midZ), "inside at x = " .. x)
-	end
-	assert(not Formulas.inThrowZone(zone.Width / 2 + 1, midZ), "past the valley edge is outside")
-end)
-
-test("every zone lands beyond the cliff, in order", function()
-	local last = WorldConfig.ThrowZone.ZMax
-	for _, zone in ZoneConfig.List do
-		local z0 = WorldConfig.ThrowOriginZ + zone.StartDistance
-		assert(z0 >= last, "zone " .. zone.Index .. " starts after the previous one")
-		last = WorldConfig.ThrowOriginZ + zone.EndDistance
-	end
-	assert(#ZoneConfig.List == 66, "66 zones")
-end)
-
-test("sunny lighting with shadows, studless grass, pebbles fit the walls", function()
-	local project = require("@lune/serde").decode("json", fs.readFile("default.project.json"))
-	local light = project.tree.Lighting
-	assert(light, "Lighting is set in the project")
-	local p = light["$properties"]
-	-- Technology is mapped by Unified Lighting: Future = LightingStyle Realistic + Prioritize quality.
-	assert(p.GlobalShadows == true and p.Technology == "Future", "shadows on")
-	assert(p.ShadowSoftness > 0 and p.ShadowSoftness < 0.6, "soft but visible shadows")
-	assert(p.ClockTime >= 10 and p.ClockTime <= 16, "daytime sun")
-	assert(p.EnvironmentDiffuseScale >= 0.8, "sky light gives models volume")
-	assert(light.ColorCorrection["$properties"].Saturation <= 0.1, "saturated, not acid")
-	assert(light.Atmosphere["$properties"].Haze <= 0.4, "no heavy haze")
-	assert(light.Bloom["$properties"].Threshold >= 1.5, "bloom only on neon")
-	assert(light.ColorCorrection["$properties"].Contrast <= 0.02, "soft contrast")
-	assert(p.EnvironmentSpecularScale <= 0.15, "no glossy plastic")
-	assert(light.Bloom["$properties"].Intensity <= 0.2, "no overexposed bloom")
-	assert(WorldConfig.UseStuds == false, "no round studs on grass")
-	assert(WorldConfig.Hub.PixelTile <= 4, "small grass pixels")
-	local pb = WorldConfig.Walls.Pebbles
-	assert(pb.Diameter[2] + 0.2 < WorldConfig.Walls.LedgeHeight, "pebbles fit the ledge face")
-	assert(pb.Proud > 0.05, "pebbles stand clear of the wall face")
-end)
-
 local R15_HEIGHT = 5.5
 local Slime = CreatureConfig.Models.BabySlime
-
-test("Baby Slime is the first biome's Common mutant, id unchanged", function()
-	local def = MutantConfig.ById.SproutValley_Blob
-	assert(def and def.Name == "Baby Slime", "name")
-	assert(def.BiomeIndex == 1 and def.RarityIndex == 1, "biome 1, Common")
-	assert(CreatureConfig.ByMutantId.SproutValley_Blob == "BabySlime", "mapped to its model")
-	for id, key in CreatureConfig.ByMutantId do
-		assert(MutantConfig.ById[id], "mapped id exists: " .. id)
-		assert(CreatureConfig.Models[key], "model exists: " .. key)
-	end
-	assert(MutantConfig.ById.SproutValley_Crawler.Name == "Sprout Crawler", "other names untouched")
-end)
 
 test("Baby Slime is 35-45% of an R15 character, top above the knees", function()
 	local h = CreatureAnim.height(Slime, 1)
@@ -402,28 +280,16 @@ test("Baby Slime is 35-45% of an R15 character, top above the knees", function()
 	near(CreatureAnim.height(Slime, 2), 2 * h, 1e-6, "scales linearly")
 end)
 
-test("size tiers grow clearly; Titanic Baby Slime fills most of a pen; glow capped", function()
-	local list = SizeConfig.List
-	assert(list[1].Scale == 1, "Normal keeps the approved size")
-	for i = 2, #list do
-		assert(list[i].Scale >= list[i - 1].Scale * 1.3, "clear step to " .. list[i].Id)
-	end
+test("size tiers scale Baby Slime evenly; preview stand on the test platform; glow capped", function()
 	local mesh = CreatureMesh.build(Slime.Body, 1)
 	local k = SizeConfig.ById.Titanic.Scale
-	local plot = WorldConfig.Plot
-	local width, depth = (mesh.Max[1] - mesh.Min[1]) * k, (mesh.Max[3] - mesh.Min[3]) * k
-	assert(width >= 0.75 * plot.Width and width <= plot.Width - 2, "Titanic width " .. width)
-	assert(depth <= plot.Depth - 2, "Titanic depth " .. depth)
+	local width = (mesh.Max[1] - mesh.Min[1]) * k
+	assert(width > 15 and width < 40, "Titanic width " .. width)
 	local L = Slime.Light
 	assert(math.min(L.Range * k, L.MaxRange) <= 10 and L.Brightness <= 0.5, "light never floods the floor")
 	assert(Slime.CoreGlow.Transparency >= 0.8, "soft inner glow")
-	local P = CreatureConfig.Preview.Position
-	local inPen = false
-	for i = 1, plot.Count do
-		local cx = -(plot.Count * plot.Width + (plot.Count - 1) * plot.Gap) / 2 + plot.Width / 2 + (i - 1) * (plot.Width + plot.Gap)
-		inPen = inPen or (math.abs(P[1] - cx) < 0.01 and P[3] > plot.BackZ and P[3] < plot.BackZ + plot.Depth)
-	end
-	assert(inPen, "preview stand in the middle of a pen (Titanic vs plot)")
+	local P, half = CreatureConfig.Preview.Position, DevConfig.Platform.Size[1] / 2
+	assert(math.abs(P[1]) + width / 2 < half and math.abs(P[3]) + width / 2 < half, "Titanic fits on the platform")
 end)
 
 test("Baby Slime body mesh: closed, outward, light, drop-shaped with grown-in horns", function()
@@ -544,7 +410,7 @@ end)
 
 test("generated body mesh is centred on its bounds (no floating body)", function()
 	-- A MeshPart draws its mesh around its origin; ground-based vertices made the body float in 1.3.2 #1.
-	local src = fs.readFile("src/shared/MutantVisuals.luau")
+	local src = fs.readFile("src/shared/Creatures/MutantVisuals.luau")
 	assert(string.find(src, "em:AddVertex(Vector3.new(v[1], v[2], v[3]) - c)", 1, true), "vertices centred")
 	local obj = fs.readFile("assets/BabySlime.obj")
 	local lo, hi = math.huge, -math.huge
@@ -557,17 +423,14 @@ end)
 
 test("creature models pivot on the ground (no PrimaryPart)", function()
 	-- With a PrimaryPart, GetPivot/PivotTo use the body centre and the rig puts the face too low.
-	assert(not string.find(fs.readFile("src/shared/MutantVisuals.luau"), "PrimaryPart =", 1, true), "no PrimaryPart")
+	assert(not string.find(fs.readFile("src/shared/Creatures/MutantVisuals.luau"), "PrimaryPart =", 1, true), "no PrimaryPart")
 end)
 
 -- Sproutling (Phase 1.3.3)
 local Sprout = CreatureConfig.Models.Sproutling
 
-test("Sproutling is the first biome's Uncommon mutant, id unchanged", function()
-	local def = MutantConfig.ById.SproutValley_Hopper
-	assert(def and def.Name == "Sproutling", "name")
-	assert(def.BiomeIndex == 1 and RarityConfig.List[def.RarityIndex].Id == "Uncommon", "biome 1, Uncommon")
-	assert(CreatureConfig.ByMutantId.SproutValley_Hopper == "Sproutling" and Sprout.Rig == "Sprout", "mapped to its rig")
+test("Sproutling uses its own rig; both creatures in the preview", function()
+	assert(MutantConfig.ById.Sproutling.Model == "Sproutling" and Sprout.Rig == "Sprout", "mapped to its rig")
 	assert(table.find(CreatureConfig.Preview.Models, "Sproutling") and table.find(CreatureConfig.Preview.Models, "BabySlime"), "both in the preview")
 end)
 

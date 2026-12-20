@@ -1,8 +1,9 @@
 --!strict
--- Rarity tiers, strictly in this order. IncomeMultiplier = Growth^(Index-1).
+-- 16 rarities, strictly in this order (approved). Weights are PRELIMINARY placeholders
+-- (each tier ~2.2x rarer than the one before) until the balance pass is approved.
 local Types = require(script.Parent.Parent.Types)
 
-local GROWTH = 1.6
+local STEP = 2.2 -- PRELIMINARY
 
 local defs: { { string } } = {
 	{ "Common", "#B8C2CC" },
@@ -26,13 +27,9 @@ local defs: { { string } } = {
 local list: { Types.Rarity } = {}
 local byId: { [string]: Types.Rarity } = {}
 for i, d in defs do
-	local r: Types.Rarity = { Id = d[1], Index = i, Color = d[2], IncomeMultiplier = GROWTH ^ (i - 1) }
+	local r: Types.Rarity = { Id = d[1], Index = i, Color = d[2], Weight = 1000 / STEP ^ (i - 1) }
 	list[i] = r
 	byId[r.Id] = r
 end
 
-return {
-	Growth = GROWTH,
-	List = list,
-	ById = byId,
-}
+return { Status = "Preliminary", List = list, ById = byId }

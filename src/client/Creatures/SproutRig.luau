@@ -10,8 +10,8 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local CreatureConfig = require(Shared.Config.CreatureConfig)
-local CreatureAnim = require(Shared.CreatureAnim)
-local SproutAnim = require(Shared.SproutAnim)
+local CreatureAnim = require(Shared.Creatures.CreatureAnim)
+local SproutAnim = require(Shared.Creatures.SproutAnim)
 
 type Emotion = CreatureConfig.SproutEmotion
 type Piece = { part: BasePart, mesh: SpecialMesh?, rest: CFrame, size: Vector3, side: number }

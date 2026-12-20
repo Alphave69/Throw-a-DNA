@@ -1,14 +1,10 @@
 --!strict
--- Client entry point: Init all controllers, then Start them.
+-- Client entry point: Init all controllers in ORDER, then Start them.
 local Controllers = script.Parent.Controllers
 local ORDER = {
-	"UIController",
-	"EffectsController",
-	"CameraController",
-	"RevealController",
-	"TrainingController",
-	"ThrowController",
-	"CreaturePreviewController", -- Studio-only, temporary
+	"StateController",
+	"TestPanelController", -- Studio-only technical panel
+	"CreaturePreviewController", -- Studio-only mutant stand (Baby Slime, Sproutling)
 }
 
 local loaded = {}

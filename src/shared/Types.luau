@@ -1,100 +1,114 @@
 --!strict
 -- Shared data types. Pure: no Roblox APIs, so Lune tests can load it.
+-- Definition = static content from Config (one per species / item).
+-- Instance  = something a player owns, stored in their save (ids only, never stats).
 
 export type Rarity = {
 	Id: string,
-	Index: number,
-	Color: string, -- hex, converted with Color3.fromHex on Roblox side
-	IncomeMultiplier: number,
+	Index: number, -- 1 = Common .. 16 = Omega
+	Color: string, -- hex, Color3.fromHex on the Roblox side
+	Weight: number, -- PRELIMINARY roll weight, not approved
 }
 
 export type SizeTier = {
 	Id: string,
-	Chance: number, -- percent
-	IncomeMultiplier: number,
-	Scale: number,
-}
-
-export type MutationTier = {
-	Id: string,
-	Chance: number, -- percent
-	IncomeMultiplier: number,
-	Color: string?, -- nil = keep the mutant's own colour
-	Material: string, -- Enum.Material name
-}
-
-export type Biome = {
 	Index: number,
+	Weight: number, -- PRELIMINARY roll weight
+	Scale: number, -- mutant model scale
+	EquipScale: number, -- PRELIMINARY scale of the mutation part on the player
+}
+
+export type Variant = {
+	Id: string,
+	Weight: number, -- PRELIMINARY roll weight
+	Color: string?, -- nil = keep the species colours
+	Material: string, -- Enum.Material name
+	Effect: string?, -- client-only cosmetic effect key (e.g. "Rainbow")
+}
+
+export type StatId = string -- one of StatConfig.Order
+
+export type StatModifier = {
+	Stat: StatId,
+	Kind: "Add" | "Mul", -- Add: +Value; Mul: +Value as a fraction (0.1 = +10%)
+	Value: number,
+	Source: string?, -- for debugging and UI ("Equip:Head")
+}
+
+export type BodyPart = "Head" | "LeftArm" | "RightArm" | "LeftLeg" | "RightLeg"
+
+export type EquipSlot = {
+	Id: string,
+	BodyPart: BodyPart?, -- nil = any body part (extra slots)
+	Feature: string?, -- the slot is locked until PlayerData.Features[Feature] is true
+}
+
+export type Ability = {
 	Id: string,
 	Name: string,
-	ShortName: string,
-	GroundColor: string,
-	AccentColor: string,
-	WallColor: string,
+	Kind: "Active" | "Helper",
+	Effects: { string }, -- "Damage", "Root", "Slow", ... numbers are not approved yet
+}
+
+export type MutantDefinition = {
+	Id: string, -- save data: never rename
+	Name: string,
+	Description: string,
+	Origin: string, -- ZoneConfig id
+	Rarity: string, -- RarityConfig id
+	BaseStats: { StatModifier }, -- PRELIMINARY passive bonuses while equipped
+	Model: string, -- CreatureConfig model key (interim) / asset folder name
+	Animations: { string }, -- animation names from the Blender pipeline
+	Mutation: string, -- visual mutation type shown on the player ("OrangeHorns")
+	BodyParts: { BodyPart }, -- where the mutation can be worn
+	ActiveAbility: string, -- AbilityConfig id (player combat ability)
+	HelperAbility: string, -- AbilityConfig id (what the mutant itself does)
+	Sizes: { string }?, -- nil = every size
+	Variants: { string }?, -- nil = every variant
+	Coins: number, -- PRELIMINARY base coin value
+}
+
+-- One owned mutant. Only ids are stored; everything else comes from config.
+export type MutantInstance = {
+	Species: string,
+	Size: string,
+	Variant: string,
+	Obtained: number, -- os.time()
 }
 
 export type Zone = {
-	Index: number, -- 1..66
-	BiomeIndex: number,
-	ZoneInBiome: number, -- 1..3
-	RequiredLevel: number,
-	StartDistance: number,
-	EndDistance: number,
-}
-
-export type MutantDef = {
-	Id: string,
+	Id: string, -- save data: never rename
+	Index: number,
 	Name: string,
-	BiomeIndex: number,
-	Slot: number, -- 1..8 inside the biome, 1 = most common
-	Archetype: string,
-	RarityIndex: number,
-	BaseIncome: number,
+	Neighbours: { string }, -- open borders
+	Default: boolean, -- unlocked for every new player
 }
 
-export type Capsule = {
-	Id: string,
-	DisplayName: string,
-	Price: number,
-	LuckMultiplier: number,
-	Color: string,
-}
-
--- One owned mutant. Only ids are stored; stats come from config.
-export type MutantInstance = {
-	Uid: number,
-	MutantId: string,
-	Size: string,
-	Mutation: string,
-}
+-- Schemas for future content (no entries until values are approved).
+export type CompassDefinition = { Id: string, Name: string, Radius: number, Accuracy: number, UpdateRate: number, Perks: { string } }
+export type ToolDefinition = { Id: string, Name: string, Category: "Hammer" | "Sword" | "Staff", Damage: number, Cooldown: number }
+export type CapsuleDefinition = { Id: string, Look: string, Health: number, TimeLimit: number, Hints: { string } }
 
 export type PlayerData = {
 	Version: number,
-	Strength: number,
-	Level: number,
-	Money: number,
-	EquippedCapsule: string,
-	OwnedCapsules: { [string]: boolean },
-	Inventory: { MutantInstance },
-	NextMutantUid: number,
-	TotalThrows: number,
-}
-
-export type RollResult = {
-	MutantId: string,
-	Size: string,
-	Mutation: string,
-}
-
--- Sent from server to client after ThrowRelease.
-export type ThrowResult = {
-	Accuracy: number,
-	TimingLuck: number,
-	Luck: number,
-	ZoneIndex: number,
-	Distance: number,
-	Mutant: MutantInstance,
-	Income: number,
+	Coins: number,
+	NextUid: number,
+	Mutants: { [string]: MutantInstance }, -- uid -> instance
+	Equipped: { [string]: string }, -- slot id -> uid (stats, abilities)
+	Appearance: { [string]: string }, -- slot id -> uid (looks only; missing = the equipped one)
+	Progress: {
+		Zones: { [string]: boolean },
+		Bosses: { [string]: boolean },
+		Tutorial: { Step: number, Done: boolean },
+	},
+	Gear: {
+		Tools: { [string]: boolean },
+		Compasses: { [string]: boolean },
+		Vehicles: { [string]: boolean },
+		Tool: string?,
+		Compass: string?,
+	},
+	Features: { [string]: boolean },
 }
 
 return {}

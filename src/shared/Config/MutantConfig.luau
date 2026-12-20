@@ -1,47 +1,44 @@
 --!strict
--- 8 base mutants per biome (176 total). Names are placeholders: "<Biome short name> <Archetype>".
--- Slot s in biome b has rarity index s + round((b-1) * 8 / 21): biome 1 spans
--- Common..Divine, biome 22 spans Celestial..Omega.
+-- Mutant species. Only Baby Slime and Sproutling exist (approved); add no others without approval.
+-- BaseStats and Coins are PRELIMINARY. Ids are save data: never rename them.
 local Types = require(script.Parent.Parent.Types)
-local Formulas = require(script.Parent.Parent.Formulas)
-local BiomeConfig = require(script.Parent.BiomeConfig)
-local RarityConfig = require(script.Parent.RarityConfig)
 
-local ARCHETYPES = { "Blob", "Hopper", "Crawler", "Flapper", "Stomper", "Spiker", "Serpent", "Titan" }
--- Final names for mutants that already have their own model (ids stay as they are).
-local NAMES: { [string]: string } = { SproutValley_Blob = "Baby Slime", SproutValley_Hopper = "Sproutling" }
--- Relative chance of each slot inside a biome (percent, sums to 100), before luck.
-local SLOT_WEIGHTS = { 40, 25, 15, 10, 5, 3, 1.5, 0.5 }
+local list: { Types.MutantDefinition } = {
+	{
+		Id = "BabySlime",
+		Name = "Baby Slime",
+		Description = "A wobbly jelly drop with a glowing DNA core.",
+		Origin = "Forest",
+		Rarity = "Common",
+		BaseStats = { { Stat = "MaxHealth", Kind = "Add", Value = 10 }, { Stat = "Defense", Kind = "Add", Value = 0.02 } },
+		Model = "BabySlime",
+		Animations = { "Idle", "Jump" },
+		Mutation = "SlimeArm",
+		BodyParts = { "LeftArm", "RightArm" },
+		ActiveAbility = "SlimeShot",
+		HelperAbility = "SlimeShield",
+		Coins = 5,
+	},
+	{
+		Id = "Sproutling",
+		Name = "Sproutling",
+		Description = "A curious little sprout with orange leaf horns.",
+		Origin = "Forest",
+		Rarity = "Uncommon",
+		BaseStats = { { Stat = "SearchRadius", Kind = "Mul", Value = 0.1 }, { Stat = "MovementSpeed", Kind = "Add", Value = 1 } },
+		Model = "Sproutling",
+		Animations = { "Idle", "Walk", "Happy", "Curious", "Surprised", "Angry", "Sad", "Sleep", "Hatch" },
+		Mutation = "OrangeHorns",
+		BodyParts = { "Head" },
+		ActiveAbility = "VineLash",
+		HelperAbility = "VineRoot",
+		Coins = 12,
+	},
+}
 
-local list: { Types.MutantDef } = {}
-local byId: { [string]: Types.MutantDef } = {}
-local byBiome: { { Types.MutantDef } } = {}
-
-for _, biome in BiomeConfig.List do
-	local shift = math.floor((biome.Index - 1) * 8 / 21 + 0.5)
-	local inBiome: { Types.MutantDef } = {}
-	for slot, archetype in ARCHETYPES do
-		local rarityIndex = math.min(slot + shift, #RarityConfig.List)
-		local def: Types.MutantDef = {
-			Id = biome.Id .. "_" .. archetype,
-			Name = NAMES[biome.Id .. "_" .. archetype] or (biome.ShortName .. " " .. archetype),
-			BiomeIndex = biome.Index,
-			Slot = slot,
-			Archetype = archetype,
-			RarityIndex = rarityIndex,
-			BaseIncome = Formulas.biomeBaseIncome(biome.Index) * RarityConfig.List[rarityIndex].IncomeMultiplier,
-		}
-		table.insert(list, def)
-		inBiome[slot] = def
-		byId[def.Id] = def
-	end
-	byBiome[biome.Index] = inBiome
+local byId: { [string]: Types.MutantDefinition } = {}
+for _, m in list do
+	byId[m.Id] = m
 end
 
-return {
-	Archetypes = ARCHETYPES,
-	SlotWeights = SLOT_WEIGHTS,
-	List = list,
-	ById = byId,
-	ByBiome = byBiome,
-}
+return { List = list, ById = byId }

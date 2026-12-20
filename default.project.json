@@ -1,31 +1,10 @@
 {
-  "name": "ThrowDNAForMutants",
+  "name": "FindAMutant",
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
       "Shared": {
         "$path": "src/shared"
-      },
-      "Remotes": {
-        "$className": "Folder",
-        "ThrowStart": {
-          "$className": "RemoteFunction"
-        },
-        "ThrowRelease": {
-          "$className": "RemoteFunction"
-        },
-        "BuyItem": {
-          "$className": "RemoteFunction"
-        },
-        "StateChanged": {
-          "$className": "RemoteEvent"
-        },
-        "TrainFeedback": {
-          "$className": "RemoteEvent"
-        },
-        "Notify": {
-          "$className": "RemoteEvent"
-        }
       }
     },
     "ServerScriptService": {
@@ -42,7 +21,7 @@
     },
     "Workspace": {
       "$properties": {
-        "StreamingEnabled": false
+        "StreamingEnabled": true
       }
     },
     "Lighting": {

@@ -2,7 +2,7 @@
 -- Pure animation math for Sproutling (no Roblox API; covered by the Lune tests).
 -- Walk is a trot: diagonal paws move together. A planted paw moves back relative to the body
 -- at exactly the body's speed, so it stays still on the ground (no sliding).
-local CreatureConfig = require(script.Parent.Config.CreatureConfig)
+local CreatureConfig = require(script.Parent.Parent.Config.CreatureConfig)
 
 type SproutEmotion = CreatureConfig.SproutEmotion
 

@@ -1,5 +1,5 @@
 --!strict
--- TEMPORARY Studio-only preview stand for hand-made creatures (Baby Slime, Sproutling).
+-- Studio-only preview stand of the technical test scene for hand-made creatures (Baby Slime, Sproutling).
 -- Runs only in Roblox Studio play tests and only on this client: nothing is replicated,
 -- nothing runs in live servers. Disable with CreatureConfig.Preview.Enabled = false.
 -- Panel: model switch, side-by-side comparison, emotions, actions (jump / walk / happy /
@@ -11,7 +11,8 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
 local CreatureConfig = require(Shared.Config.CreatureConfig)
 local SizeConfig = require(Shared.Config.SizeConfig)
-local MutantVisuals = require(Shared.MutantVisuals)
+local MutantConfig = require(Shared.Config.MutantConfig)
+local MutantVisuals = require(Shared.Creatures.MutantVisuals)
 local SlimeRig = require(script.Parent.Parent.Creatures.SlimeRig)
 local SproutRig = require(script.Parent.Parent.Creatures.SproutRig)
 
@@ -38,9 +39,9 @@ local SPROUT_ACTIONS = {
 }
 
 local function mutantIdFor(modelKey: string): string?
-	for id, key in CreatureConfig.ByMutantId do
-		if key == modelKey then
-			return id
+	for _, def in MutantConfig.List do
+		if def.Model == modelKey then
+			return def.Id
 		end
 	end
 	return nil
