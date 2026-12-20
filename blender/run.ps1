@@ -1,6 +1,7 @@
 # Runs the Blender pipeline on Windows without opening the Blender UI.
 #   .\blender\run.ps1 -SelfTest                 # find Blender, print the version, test bpy/save/FBX export
 #   .\blender\run.ps1 sproutling                # rebuild Sproutling (model, texture, rig, renders, FBX)
+#   .\blender\run.ps1 orangehorns              # Sproutling's mutation for the player's head
 #   .\blender\run.ps1 sproutling -Quick         # fast preview build (1024 texture, low render samples)
 #   .\blender\run.ps1 sproutling -Blender "D:\SteamLibrary\steamapps\common\Blender\blender.exe"
 # Blender runs with --factory-startup: your own preferences, add-ons and scenes are not loaded or changed.
@@ -49,6 +50,7 @@ if ($SelfTest) {
 if (-not $Mutant) { Write-Host "Nothing to build. Usage: .\blender\run.ps1 <mutant> | -SelfTest"; exit 0 }
 
 $script = Join-Path $PSScriptRoot "mutants\$Mutant\build.py"
+if (-not (Test-Path $script)) { $script = Join-Path $PSScriptRoot "equipment\$Mutant\build.py" }  # e.g. orangehorns
 if (-not (Test-Path $script)) { throw "No build script: $script" }
 $extra = @()
 if ($Quick) { $extra += "--quick" }

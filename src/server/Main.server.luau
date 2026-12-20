@@ -9,6 +9,7 @@ local ORDER = {
 	"StatsService",
 	"StateService",
 	"EquipmentService",
+	"MutationVisualService",
 }
 
 local loaded = {}

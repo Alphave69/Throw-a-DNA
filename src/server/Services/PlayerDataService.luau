@@ -112,6 +112,12 @@ function PlayerDataService.onChanged(fn: (Player, Types.PlayerData) -> ())
 	table.insert(listeners, fn)
 end
 
+-- false = Studio without API access: data lives in memory only and is lost on leave.
+function PlayerDataService.canSave(player: Player): boolean
+	local profile = profiles[player]
+	return profile ~= nil and profile.CanSave
+end
+
 function PlayerDataService.isLoaded(player: Player): boolean
 	return profiles[player] ~= nil
 end
@@ -172,7 +178,7 @@ function PlayerDataService.Init()
 	if ok then
 		store = result
 	elseif RunService:IsStudio() then
-		warn("[PlayerData] DataStores unavailable in Studio, using in-memory data (nothing is saved): " .. tostring(result))
+		warn("[PlayerData] Studio test mode: DataStores unavailable, data lives in memory only and is NOT saved: " .. tostring(result))
 	else
 		error("[PlayerData] DataStores unavailable: " .. tostring(result))
 	end

@@ -19,13 +19,13 @@
 
 ## Готовые ассеты
 
-| Ассет | Файлы | Статус |
+| Ассет | Файлы | В игре |
 |---|---|---|
-| Sproutling | `assets/mutants/Sproutling/` .blend, .fbx, текстура 2048, 9 анимаций FBX, рендеры | ждёт утверждения и загрузки владельцем |
-| Baby Slime (ремастер) | `assets/mutants/BabySlime/` .blend, .fbx, рендеры | ждёт утверждения и загрузки |
-| Baby Slime (кодовая модель) | `src/shared/Creatures/`, `assets/BabySlime.obj` | используется в игре до загрузки FBX |
+| Sproutling | `assets/mutants/Sproutling/` .blend, .fbx, текстура 2048, 9 анимаций FBX, рендеры | после импорта → `assets/roblox/Mutants/Sproutling.rbxm` |
+| Baby Slime | `assets/mutants/BabySlime/` .blend, .fbx (15 деталей без текстур, цвета задаёт игра), рендеры | после импорта → `assets/roblox/Mutants/BabySlime.rbxm` |
+| Orange Horns (мутация Sproutling) | `assets/equipment/OrangeHorns/` .blend, .fbx (Horn_L, Horn_R), текстура 512, рендеры, `mounts.json` | после импорта → `assets/roblox/Mutations/OrangeHorns.rbxm` |
 
-Пока FBX не загружены, в технической сцене показываются промежуточные кодовые модели (`Creatures/MutantVisuals`) — они повторяют утверждённый вид.
+Кодовые модели прототипа (генерация мешей во время игры) удалены из игры: они упирались в бюджет памяти EditableMesh. До импорта предпросмотр честно пишет, какой файл импортировать. Импорт: `docs/IMPORT_ASSETS.md`.
 
 ## Бюджеты [П]
 
@@ -33,4 +33,4 @@
 
 ## Следующие категории [Б]
 
-`blender/environment/`, `blender/equipment/` (части мутаций на R15: рога и т. п. с точками крепления), `blender/tools/`, `blender/capsules/`, `blender/compasses/`. Папки создаются вместе с первым скриптом.
+`blender/environment/`, новые мутации в `blender/equipment/` (точки крепления — как у OrangeHorns), `blender/tools/`, `blender/capsules/`, `blender/compasses/`. Папки создаются вместе с первым скриптом.

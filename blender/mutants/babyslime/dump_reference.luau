@@ -1,3 +1,5 @@
+-- NOTE: runs only on the prototype branch claude/phase-1-2-world (it needs the code-built slime that
+-- Find a Mutant no longer has). reference.json next to this file is already dumped and kept.
 -- Dumps the in-game Baby Slime (real MutantVisuals, Roblox services stubbed) for the Blender build:
 -- its config and every part of the Normal-size model at rest. Run from the repo root after
 --   rojo build default.project.json -o game.rbxl

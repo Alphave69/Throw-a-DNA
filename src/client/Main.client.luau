@@ -3,8 +3,8 @@
 local Controllers = script.Parent.Controllers
 local ORDER = {
 	"StateController",
-	"TestPanelController", -- Studio-only technical panel
-	"CreaturePreviewController", -- Studio-only mutant stand (Baby Slime, Sproutling)
+	"RainbowController",
+	"DebugMenuController", -- Studio-only: equipment test + mutant preview
 }
 
 local loaded = {}

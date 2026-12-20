@@ -57,7 +57,7 @@ export type MutantDefinition = {
 	Origin: string, -- ZoneConfig id
 	Rarity: string, -- RarityConfig id
 	BaseStats: { StatModifier }, -- PRELIMINARY passive bonuses while equipped
-	Model: string, -- CreatureConfig model key (interim) / asset folder name
+	Model: string, -- AssetConfig.Mutants key (imported Blender model)
 	Animations: { string }, -- animation names from the Blender pipeline
 	Mutation: string, -- visual mutation type shown on the player ("OrangeHorns")
 	BodyParts: { BodyPart }, -- where the mutation can be worn

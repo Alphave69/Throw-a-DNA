@@ -8,7 +8,7 @@ local StatsService = require(script.Parent.StatsService)
 local StateService = {}
 
 local function snapshot(player: Player): any
-	return { Data = PlayerDataService.get(player), Stats = StatsService.get(player) }
+	return { Data = PlayerDataService.get(player), Stats = StatsService.get(player), Saving = PlayerDataService.canSave(player) }
 end
 
 function StateService.Init()

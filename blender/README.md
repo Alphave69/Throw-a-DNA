@@ -75,20 +75,10 @@ The painter takes its colours from the `C` palette dictionary at the top of `bui
 
 ## Importing into Roblox Studio (needs you, once per model)
 
-Nothing below has been tried in Studio yet (it is not available in the cloud session). The game keeps the old models until the new ones are approved and imported; loading the `.rbxm` templates is the next step, not part of this one.
+Step-by-step guide (Russian): `docs/IMPORT_ASSETS.md`. Each FBX is imported with the 3D Importer under your account and saved with **Save to File** as `assets/roblox/<Mutants|Mutations>/<Name>.rbxm`; Rojo puts that folder into `ReplicatedStorage.Assets` and the game finds the model by name, so a new import needs a rebuild, not a code change. No asset ids are written by hand anywhere.
 
-### Sproutling
-1. Studio → **Avatar** tab (or Home) → **Import 3D** → `assets/mutants/Sproutling/Sproutling.fbx`.
-2. In the import window: keep **Rig** (skinned), check that the preview shows the orange texture; if the size is wrong, set *File Dimensions → Scale Unit* to **Stud** (the model is 2.9 studs tall).
-3. Import: you get a Model with a MeshPart (+ texture) and Bones. Studio uploads the mesh and texture to **your** account — those are the real asset IDs (none are made up here).
-4. Check: `Model:GetExtentsSize()` ≈ (2.4, 2.9, 2.2), the face looks along the model's LookVector (−Z). If it looks backwards, rotate the import by 180° in the importer (axis conversion could not be checked without Studio).
-5. Right-click the Model → **Save to File…** → `assets/mutants/Sproutling/Sproutling.rbxm` and commit it. The next phase loads this template through Rojo and makes `MutantVisuals` clone it (scaled per size tier) instead of the procedural fallback.
-6. Animations (optional, to check them in Studio): select the imported rig → **Avatar → Animation Editor** → ⋯ → **Import → From FBX Animation** → `assets/mutants/Sproutling/animations/Sproutling_Idle.fbx` (and the other 8). Bone names match. Eye scale keys are dropped by Roblox (see Animations). **Publish to Roblox** gives the real Animation ids; none are invented here.
-
-### Baby Slime (new model)
-1. **Import 3D** → `assets/mutants/BabySlime/BabySlime.fbx`. It has no rig: 15 MeshParts, no textures. Scale Unit **Stud**; the model is 2.3 studs tall, like the game's slime.
-2. Check the part names (Body, Eye_L, Iris_L, … Bubbles) and that the face looks along −Z.
-3. **Save to File…** → `assets/mutants/BabySlime/BabySlime.rbxm`, commit. The game still builds the old slime: switching to the template (Role/Side attributes from the names, colours and transparency from `CreatureConfig`, size tiers by scaling the parts) comes after your approval.
+### Orange Horns (Sproutling's mutation on the player's head)
+`.\blender\run.ps1 orangehorns` → `assets/equipment/OrangeHorns/` (FBX with `Horn_L` and `Horn_R`, 512 texture, renders, `mounts.json`). `mounts.json` gives each horn's base point; `src/shared/Config/AssetConfig.luau` copies it (a test keeps them equal) and `src/shared/Mounts.luau` places the horns on the real head: the base stays on the head, a bigger size grows the horn from its base.
 
 ## Blender MCP (optional)
 

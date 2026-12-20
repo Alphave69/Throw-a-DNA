@@ -6,27 +6,30 @@ Luau (`--!strict`), Rojo 7.4.4, Lune 0.8.9 (тесты), luau-lsp 1.50.0 (тип
 
 ```
 src/
-  shared/                 ReplicatedStorage.Shared — чистый код без Roblox API (кроме Creatures/MutantVisuals)
+  shared/                 ReplicatedStorage.Shared — чистый код без Roblox API (кроме AssetLibrary)
     Types.luau            все типы: определения (контент) и экземпляры (сохранение)
     Config/               контент и баланс: Rarity, Size, Variant, Mutant, Ability, Stat, Equipment,
                           Zone, Network (список remotes + rate limits), Dev (тестовая сцена),
-                          Creature (параметры кодовых моделей), BuildInfo
+                          Asset (импортированные Blender-модели, точки крепления мутаций), BuildInfo
     Stats.luau            единственный расчёт статов
     Loadout.luau          правила коллекции, экипировки, внешнего вида
     PlayerSchema.luau     схема сохранения, миграции, очистка ссылок
     Validate.luau         проверка входа с клиента
     Format.luau           форматирование чисел
-    Creatures/            промежуточные кодовые модели Baby Slime и Sproutling (геометрия, анимация)
+    Mounts.luau           где деталь мутации сидит на части тела (чистая математика, тесты)
+    AssetLibrary.luau     поиск импортированных моделей, вид частей, разновидность, анимации (Roblox API)
   server/                 ServerScriptService.Server
     Main.server.luau      ORDER → Init() всех → Start() всех
-    Services/             PlayerData, Inventory, Stats, State, Equipment, TestScene
+    Services/             PlayerData, Inventory, Stats, State, Equipment, MutationVisual, TestScene
     Util/                 Network (создание remotes, обёртка с rate limit), RateLimiter
   client/                 StarterPlayerScripts.Client
     Main.client.luau      ORDER → Init() → Start()
-    Controllers/          State, TestPanel (Studio), CreaturePreview (Studio)
-    Creatures/            SlimeRig, SproutRig — анимация кодовых моделей
-assets/mutants/           Blender-модели, текстуры, FBX, анимации, рендеры
-blender/                  lib/ (mutantkit, превью), mutants/<вид>/build.py, run.ps1
+    Controllers/          State, Rainbow, DebugMenu → EquipmentPanel + Preview (Studio)
+    Debug/Ui.luau         элементы отладочного интерфейса, тексты отказов
+assets/roblox/            .rbxm из 3D Importer (Mutants/, Mutations/) → ReplicatedStorage.Assets
+assets/mutants/           Blender-модели мутантов: .blend, FBX, текстуры, анимации, рендеры
+assets/equipment/         Blender-мутации на персонаже (OrangeHorns)
+blender/                  lib/ (mutantkit, превью), mutants/<вид>/build.py, equipment/<мутация>/build.py, run.ps1
 tests/                    run.luau (Lune), shim.luau, slime_obj.luau
 docs/                     документация
 ```
@@ -50,6 +53,7 @@ docs/                     документация
 | StatsService | есть | применение статов (WalkSpeed), `get()` |
 | StateService | есть | снимок данных+статов клиенту (`GetState`, `StateChanged`) |
 | EquipmentService | есть | remotes `Equip`, `SetAppearance` |
+| MutationVisualService | есть | мутации на персонаже: Appearance (или надетый) → Blender-ассет, размер, разновидность; пересборка при изменении и респавне |
 | MutantService | план | выбор вида/размера/варианта (ролл) на сервере |
 | CapsuleService | план | спавн, HP, резерв, таймер, награда |
 | CompassService | план | цель компаса с учётом радиуса/точности/частоты |
@@ -81,9 +85,14 @@ docs/                     документация
 
 - `Workspace.StreamingEnabled = true`; локации — модули, грузятся по мере приближения.
 - Переиспользование мешей и материалов, мало материалов на ассет (бюджеты — `docs/BLENDER_PIPELINE.md`).
-- Косметика (VFX, анимации мутантов) — только на клиенте; лимит активных анимаций (`CreatureConfig.Anim.CullDistance` для кодовых моделей).
+- Косметика (VFX, переливание Rainbow, анимации мутантов) — только на клиенте.
+- Никакой генерации мешей во время игры (EditableMesh исчерпывал бюджет памяти) — только импортированные MeshPart; тест запрещает `EditableMesh` в `src`.
 - Без лишних циклов; сложные оптимизации — по профилю, не заранее.
 
 ## Тесты
 
-`lune run tests/run.luau` — конфиги, статы, миграции, экипировка/внешний вид, валидация, геометрия Baby Slime/Sproutling, правила репозитория (нет `require("...")` в src). Shared грузится через `tests/shim.luau`.
+`lune run tests/run.luau` — конфиги, статы, миграции, экипировка/внешний вид, валидация, связка ассетов (Blender-файлы, `mounts.json` = `AssetConfig`, крепление рожек), правила репозитория (нет `require("...")` и `EditableMesh` в src). Shared грузится через `tests/shim.luau`.
+
+## Импортированные ассеты
+
+Blender → FBX → Studio 3D Importer (аккаунт владельца) → Save to File → `assets/roblox/<Mutants|Mutations>/<Имя>.rbxm` → Rojo → `ReplicatedStorage.Assets`. Код ищет модель по ключу из `AssetConfig`; отсутствие — понятное сообщение с путём файла, без подмены примитивами. Шаги: `docs/IMPORT_ASSETS.md`.
