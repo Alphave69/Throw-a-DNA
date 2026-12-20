@@ -134,5 +134,7 @@ luau-lsp analyze --definitions=globalTypes.None.d.luau --sourcemap=sourcemap.jso
 - `docs/DATA_SCHEMA.md` — схема сохранения, миграции, блокировка сессии
 - `docs/BLENDER_PIPELINE.md` — правила ассетов и конвейер Blender (подробно: `blender/README.md`)
 - `docs/ROADMAP.md` — фазы
+- `agent_bridge/README.md` — Agent Bridge: задания из GitHub Issues → Claude Code → проверки → PR
+- `docs/STUDIO_AUTOMATION.md` — исследование: автоматический импорт ассетов и тесты в Roblox Studio
 - `TASKS.md` — задачи и статус
 - `CLAUDE.md` / `AGENTS.md` — правила для AI-агентов

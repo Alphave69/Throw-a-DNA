@@ -3,6 +3,14 @@
 Обозначения: [x] сделано и проверено автоматически · [~] сделано, но в Roblox Studio не проверялось · [ ] не сделано.
 История прототипа Throw DNA for Mutants (Phase 1.1–1.3.4) — в ветке `claude/phase-1-2-world`.
 
+## Agent Bridge — автоматизация ChatGPT ↔ Claude Code
+
+- [x] `agent_bridge/bridge.py`: задания из Issues с меткой `agent-task` → `claude -p` → тесты/типы/Rojo → ветка `agent/issue-N` → PR в `claude/find-a-mutant` → отчёт в Issue/PR. Юнит-тесты `agent_bridge/test_bridge.py`.
+- [x] Защита: только `VibeCodeMode/Roblox-core` и `agent/issue-N` (зашито в коде), allowlist авторов, метки + `state.json` + lock против двойного запуска, лимиты попыток и расходов, STOP-файл / Ctrl+C / issue `agent-stop`, фильтр токенов в отчётах и коммитах.
+- [x] Повтор по ревью: `/agent fix …` в PR или «Request changes».
+- [~] Запуск на ПК владельца (Windows) не проверялся: тест полного цикла выполнен в облачном контейнере Claude Code.
+- [ ] Тесты в Roblox Studio / движке не автоматизированы — варианты в `docs/STUDIO_AUTOMATION.md`.
+
 ## Phase 0.1 — Blender-модели, предпросмотр, отладка, рожки (ждёт проверки владельцем)
 
 - [x] Удалена генерация мешей во время игры (EditableMesh): кодовые модели Baby Slime/Sproutling, их риги, старый стенд. Тест запрещает `EditableMesh` в `src`.

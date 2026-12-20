@@ -1,0 +1,7 @@
+config.json
+state.json
+state.tmp
+logs/
+STOP
+bridge.lock
+__pycache__/

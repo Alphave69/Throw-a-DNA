@@ -1,0 +1,16 @@
+{
+  "allowed_authors": ["Alphave69"],
+  "workdir": "C:\\Projects\\agent-work\\Roblox-core",
+  "poll_seconds": 60,
+  "model": "sonnet",
+  "max_budget_usd_per_run": 2.0,
+  "max_daily_usd": 10.0,
+  "max_attempts_per_issue": 3,
+  "checks": [
+    {"name": "Тесты (lune)", "cmds": [["lune", "run", "tests/run.luau"]]},
+    {"name": "Типы (luau-lsp)", "requires": ["globalTypes.d.luau"], "cmds": [
+      ["C:\\Projects\\Throw a DNA\\tools\\rojo.exe", "sourcemap", "default.project.json", "-o", "sourcemap.json"],
+      ["luau-lsp", "analyze", "--definitions=globalTypes.d.luau", "--sourcemap=sourcemap.json", "--platform=roblox", "src"]]},
+    {"name": "Сборка (rojo)", "cmds": [["C:\\Projects\\Throw a DNA\\tools\\rojo.exe", "build", "default.project.json", "-o", "{tmp}/agent-check.rbxl"]]}
+  ]
+}
