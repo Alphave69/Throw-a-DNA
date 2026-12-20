@@ -246,10 +246,18 @@ def check_stop(cfg: dict) -> None:
 
 # ---------- process wrappers ----------
 
-def run(args: list, cwd=None, input_text=None, timeout=600) -> subprocess.CompletedProcess:
+def run(args: list, cwd=None, input_text=None, timeout=600, env=None) -> subprocess.CompletedProcess:
     log.debug("run: %s (cwd=%s)", args[:6], cwd)
     return subprocess.run(args, cwd=cwd, input=input_text, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout)
+                          encoding="utf-8", errors="replace", timeout=timeout, env=env)
+
+
+def tools_env(cfg: dict) -> dict:
+    """PATH plus the folders of check tools given by full path, so Claude can run lune/rojo/luau-lsp too."""
+    dirs = {os.path.dirname(c[0]) for chk in cfg["checks"] for c in chk["cmds"] if os.path.isabs(c[0])}
+    env = dict(os.environ)
+    env["PATH"] = os.pathsep.join(sorted(dirs) + [env.get("PATH", "")])
+    return env
 
 
 def gh(cfg: dict, method: str, path: str, body=None):
@@ -317,7 +325,7 @@ def prepare_workdir(cfg: dict, branch: str) -> None:
         raise Stop("workdir must be a separate clone, not the checkout the bridge runs from")
     if not (wd / ".git").exists():
         wd.parent.mkdir(parents=True, exist_ok=True)
-        r = run([cfg["git_exe"], "clone", "--branch", BASE_BRANCH, f"https://github.com/{REPO}.git", str(wd)],
+        r = run([cfg["git_exe"], "clone", "--single-branch", "--branch", BASE_BRANCH, f"https://github.com/{REPO}.git", str(wd)],
                 timeout=1800)
         if r.returncode != 0:
             raise RuntimeError(f"git clone: {redact(r.stderr.strip())[:500]}")
@@ -343,7 +351,8 @@ def run_claude(cfg: dict, prompt: str) -> dict:
             "--allowedTools", *cfg["allowed_tools"], "--disallowedTools", *cfg["disallowed_tools"]]
     log.info("claude: model=%s budget=$%s", cfg["model"], cfg["max_budget_usd_per_run"])
     try:  # prompt goes through stdin: no quoting problems with claude.cmd on Windows
-        r = run(args, cwd=cfg["workdir"], input_text=prompt, timeout=cfg["claude_timeout_seconds"])
+        r = run(args, cwd=cfg["workdir"], input_text=prompt, timeout=cfg["claude_timeout_seconds"],
+                env=tools_env(cfg))
     except subprocess.TimeoutExpired:
         return {"cost": 0.0, "is_error": True, "subtype": "timeout", "result": "", "denials": [], "turns": 0}
     log.debug("claude stderr: %s", redact(r.stderr)[-2000:])
